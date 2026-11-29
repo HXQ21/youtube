@@ -24,3 +24,6 @@ data/claude-thread.json
 
 __pycache__/
 public/_film/
+
+# Blender auto-backups
+*.blend1

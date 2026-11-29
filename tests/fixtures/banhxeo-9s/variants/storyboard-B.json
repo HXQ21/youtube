@@ -1,0 +1,107 @@
+{
+ "chapters": [
+  {
+   "id": "test",
+   "title": "Bánh xèo staging test"
+  }
+ ],
+ "shots": [
+  {
+   "id": "x1",
+   "scene": "test_banhxeo",
+   "from": "t01",
+   "camera": "pan",
+   "pace": "hook",
+   "focus": "PROP-ladle",
+   "contact": {
+    "afterSec": 0.5,
+    "reaction": "the ladle dips into the bowl and comes up brimming with yellow batter",
+    "sfx": [
+     {
+      "sound": "pour",
+      "gainDb": -4
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "sfx",
+     "name": "fire",
+     "at": {
+      "segment": "t01",
+      "offsetSec": -0.3
+     },
+     "durSec": 2.4
+    }
+   ],
+   "note": "người: tay đầu bếp nắm cán muôi, nghiêng cổ tay về mép chảo; món: bột vàng nghệ đầy muôi, chảo gang bốc khói mỏng; máy: cận trung ngang tầm chảo, đẩy chậm; sáng: lửa bếp + key/rim món; tiếng: lửa rì rầm, tiếng múc bột"
+  },
+  {
+   "id": "x2",
+   "scene": "test_banhxeo",
+   "at": {
+    "segment": "t02",
+    "word": "That"
+   },
+   "camera": "top",
+   "pace": "process",
+   "focus": "FOOD-batter",
+   "cameraBehavior": "orbit",
+   "contact": {
+    "afterSec": 0.2,
+    "reaction": "batter hits the hot oil: a white bubbling rim, the batter spreads into a disc, steam rises",
+    "sfx": []
+   },
+   "note": "BẢN B (thử A/B): máy orbit nhẹ 24° quanh chảo; tiếng xèo đặt theo đầu câu thoại thay vì frame chạm",
+   "orbitDeg": 24,
+   "events": [
+    {
+     "type": "sfx",
+     "name": "sizzle",
+     "at": {
+      "segment": "t02"
+     },
+     "durSec": 3.2
+    }
+   ]
+  },
+  {
+   "id": "x3",
+   "scene": "test_banhxeo",
+   "at": {
+    "segment": "t03",
+    "word": "A"
+   },
+   "camera": "low",
+   "pace": "story",
+   "focus": "FOOD-batter",
+   "contact": {
+    "afterSec": 0.15,
+    "reaction": "the pan swirls once, the batter thins and its edge turns crisp gold",
+    "sfx": [
+     {
+      "sound": "sizzle",
+      "gainDb": -8,
+      "durSec": 1.8
+     }
+    ]
+   },
+   "note": "người: tay trái lắc cán chảo (ngoài khung); món: mép bánh cong vàng giòn; máy: góc thấp ngang miệng chảo; sáng: viền ấm; tiếng: rán lách tách"
+  },
+  {
+   "id": "x4",
+   "scene": "test_banhxeo",
+   "at": {
+    "segment": "t04",
+    "word": "So"
+   },
+   "camera": "face",
+   "pace": "insert",
+   "focus": "CAST-cook",
+   "params": {
+    "react": 0.2
+   },
+   "note": "người: cận mặt đầu bếp, hơi nước bay qua; biểu cảm: lông mày nhướng → chớp đổi mắt cười → miệng cười + gật nhẹ; máy: cận mặt; sáng: đèn ấm hắt má; tiếng: nhạc vào nhịp"
+  }
+ ]
+}

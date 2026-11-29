@@ -1,0 +1,19 @@
+{
+ "format": "short",
+ "render": {
+  "targetDurationSec": 9,
+  "minDurationSec": 8,
+  "maxDurationSec": 10
+ },
+ "leadInSec": 0.2,
+ "tailPadSec": 0.3,
+ "estimateWpm": 160,
+ "music": {
+  "style": "cafe",
+  "gainDb": -20,
+  "duckDb": -9,
+  "underVoiceDb": -20,
+  "file": null
+ },
+ "sfxGainDb": -13
+}

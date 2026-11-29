@@ -6,8 +6,14 @@
   - still:   share of 0.5 s steps that are nearly frozen    target <= 3 %   (delta < 3 on a 0-255 scale, as in the study)
   - motion:  median delta between 0.5 s steps               target >= 16
   - speech:  words per second of narration                  Short 2.8-3.0, Long 2.4-2.6
-People and food come from the storyboard notes: the 5-part note format "người: ...; món: ...; máy: ...; sáng: ...; tiếng: ..."
-is read exactly; older free-text notes are classified by keywords and the report says so ("ước lượng").
+People and food come from the storyboard notes: the 6-part note format of prompts/storyboard-rules.md
+"mục_đích_cắt: ...; người: ...; món: ...; máy: ...; sáng: ...; tiếng: ..." (the older 5-part form without mục_đích_cắt
+too) is read exactly; a shot with pace "process" or params.dish always shows the food; older free-text notes are
+classified by keywords for ANY dish (no episode's own words in this shared file, 2026-11-29 spec T07 / L7), and the
+report says so ("ước lượng").
+Stillness: a shot declared "static": true (or a "hold" camera after its settle) stands still on purpose (a close-up of
+food changing, Rick "Cashiers" 0:01-0:03.5): its 0.5 s steps are left out of the still and motion targets and
+reported on their own line, so the director still sees how much of the film is held.
     python scripts/qa/pace.py <storyboard.json> <timeline.json> <video or -> <out.md>
 Exit code 1 when a measured value misses its target.
 """
@@ -17,13 +23,27 @@ import numpy as np
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 PEOPLE_WORDS = re.compile(r"nhân vật|thợ|người|khách|tay |bàn tay|mặt |lính|sĩ quan|bà |ông |cô |chú |baker|hand|face|character|crowd", re.I)
-FOOD_WORDS = re.compile(r"bánh|croissant|kipfer|bột|bơ|món|ổ bánh|sừng|dough|butter|pastry|bread|roll", re.I)
+# generic food words for any dish (whole words only: "cá" must not match "các")
+FOOD_WORDS = re.compile(r"(?<!\w)(?:món|bánh|bột|bơ|nồi|chảo|tô|bát|đĩa|nước dùng|nước mắm|thịt|tôm|cá|rau|mì|phở|bún|cơm|xèo|chiên|nướng|hấp|luộc|pan|wok|pot|bowl|dish|plate|batter|broth|noodles?|meat|shrimp|sauce|sizzle|fry|cook|food|meal|dough|butter|bread)(?!\w)", re.I)
 EMPTY = {"", "-", "—", "không", "none", "no", "ẩn"}
 
 
 def field(note, key):
     m = re.search(rf"(?:^|;)\s*{key}\s*:\s*([^;]*)", note or "", re.I)
     return m.group(1).strip() if m else None
+
+
+def present(v):
+    """a note field that names something: not empty, not "không" / "none" (also "không có (máy cao)", "none - wide")"""
+    if v is None:
+        return False
+    w = v.strip().lower()
+    return bool(w) and w not in EMPTY and not w.startswith(("không", "none", "no ", "- "))
+
+
+def has_dish(s):
+    """a process shot is food handling by definition; params.dish names the dish on screen"""
+    return s.get("pace") == "process" or bool((s.get("params") or {}).get("dish"))
 
 
 def classify(shots):
@@ -33,10 +53,21 @@ def classify(shots):
         p, f = field(note, "người"), field(note, "món")
         if p is not None or f is not None:
             exact += 1
-            rows.append((s["id"], p is not None and p.lower() not in EMPTY, f is not None and f.lower() not in EMPTY))
+            rows.append((s["id"], present(p), has_dish(s) or present(f)))
         else:
-            rows.append((s["id"], bool(PEOPLE_WORDS.search(note)), bool(FOOD_WORDS.search(note))))
+            rows.append((s["id"], bool(PEOPLE_WORDS.search(note)), has_dish(s) or bool(FOOD_WORDS.search(note))))
     return rows, exact
+
+
+def held_spans(tl):
+    """[(start s, end s)] of the stretches that stand still on purpose: whole "static" shots, "hold" shots after the settle"""
+    fps, out = tl["fps"], []
+    for s in tl["shots"]:
+        if s.get("static"):
+            out.append((s["a"] / fps, s["b"] / fps))
+        elif s.get("hold"):
+            out.append(((s["a"] + int(s["hold"].get("settleFrames", 0))) / fps, s["b"] / fps))
+    return out
 
 
 def motion(video):
@@ -62,16 +93,23 @@ def main():
     short = tl.get("format") == "short"
     lo, hi = (2.8, 3.0) if short else (2.4, 2.6)
     d = motion(video) if video != "-" else None
-    still = float((d < 3).mean()) if d is not None else None
-    med = float(np.median(d)) if d is not None else None
+    held = held_spans(tl)
+    # step k compares the frames at k * 0.5 s and (k + 1) * 0.5 s: it is held when both ends sit in held stretches
+    inside = lambda t: any(a - 1e-6 <= t <= b + 1e-6 for a, b in held)
+    keep = np.array([not (inside(k * 0.5) and inside((k + 1) * 0.5)) for k in range(len(d))], dtype=bool) if d is not None else None
+    held_sec = 0.5 * int((~keep).sum()) if keep is not None else sum(b - a for a, b in held)
+    dm = d[keep] if d is not None and keep.any() else None
+    still = float((dm < 3).mean()) if dm is not None else None
+    med = float(np.median(dm)) if dm is not None else None
     checks = [
         ("Shot có người hoặc tay", f"{people * 100:.0f} %", "60–70 % (tham khảo)", None),
         ("Shot có món ăn", f"{food * 100:.0f} %", "khoảng 70 %", 0.6 <= food),
-        ("Bước 0,5 s đứng yên", "-" if still is None else f"{still * 100:.1f} %", "≤ 3 %", None if still is None else still <= 0.03),
-        ("Chuyển động (trung vị Δ)", "-" if med is None else f"{med:.1f}", "≥ 16", None if med is None else med >= 16),
+        ("Bước 0,5 s đứng yên (ngoài shot static/hold)", "-" if still is None else f"{still * 100:.1f} %", "≤ 3 %", None if still is None else still <= 0.03),
+        ("Chuyển động (trung vị Δ, ngoài shot static/hold)", "-" if med is None else f"{med:.1f}", "≥ 16", None if med is None else med >= 16),
+        ("Đứng yên có chủ đích (static/hold)", f"{held_sec:.1f} s / {tl.get('durationSec', 0):.1f} s", "đạo diễn tự cân", None),
         ("Tốc độ lời", "-" if wps is None else f"{wps:.2f} từ/s", f"{lo}–{hi} từ/s", None if wps is None else lo - 0.05 <= wps <= hi + 0.05),
     ]
-    how = "đọc đúng mục 'người:' / 'món:' của ghi chú" if exact == len(rows) else f"{exact}/{len(rows)} shot có ghi chú 5 mục; còn lại ước lượng theo từ khóa"
+    how = "đọc đúng mục 'người:' / 'món:' của ghi chú" if exact == len(rows) else f"{exact}/{len(rows)} shot có ghi chú theo mục (người: / món:); còn lại ước lượng theo từ khóa"
     md = [f"# Kiểm nhịp: {tl.get('slug')} / {tl.get('format')}", "",
           f"- Storyboard: {len(rows)} shot ({how})", f"- Video: {video if video != '-' else '(chưa có, bỏ qua phần chuyển động)'}", "",
           "| Chỉ số | Đo được | Mục tiêu | Đạt |", "|---|---|---|---|"]

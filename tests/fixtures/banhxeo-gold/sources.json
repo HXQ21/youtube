@@ -1,0 +1,27 @@
+{
+ "sources": [
+  {
+   "id": "test-none",
+   "title": "No source: staging test fixture",
+   "author": null,
+   "org": null,
+   "url": "https://example.com/",
+   "published": null,
+   "accessed": "2026-11-28",
+   "lang": "en",
+   "kind": "placeholder",
+   "read": "unreachable",
+   "note": "The narration of this test makes no historical claim."
+  }
+ ],
+ "claims": [
+  {
+   "id": "c00",
+   "claim": "Placeholder: the test narration states no fact.",
+   "status": "unknown",
+   "source_ids": [
+    "test-none"
+   ]
+  }
+ ]
+}

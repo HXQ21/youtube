@@ -15,6 +15,8 @@ from bpy_extras.object_utils import world_to_camera_view
 PITCH_WARN, PITCH_DRAMA, PITCH_ERR = 12.0, 18.0, 20.0
 EDGE_FOV, JUMP_DEG, MIN_DIST = 38.0, 3.0, 0.6
 YAW_MAX = 40.0
+EDGE_DEG = 12.0                   # a card turned further than this from the lens shows its edge (direct.ts edgeDeg)
+SLIDE_MS = 0.15                   # a front drawing moving faster than this over the floor skates (direct.ts slideMs)
 HEAD, CROWN = 1.44, 1.68          # head centre and crown above the feet (people.SIZE, adult)
 SAFE = 0.03                       # keep subjects this far inside the frame edges (share of the frame)
 FIT_MAX = 1.6                     # never dolly a shot back more than this factor of its subject distance

@@ -17,6 +17,10 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace"); sys.stderr.reconfigu
 import numpy as np
 from PIL import Image, ImageDraw
 
+# integrated loudness target of the muxed video: the same -14 LUFS as scripts/audio/mix.py TARGET_LUFS (Shorts,
+# decided 2026-11-24). +-1.5 LU leaves room for the AAC encode, which lands a -14.0 WAV mix near -13.2.
+TARGET_LUFS = -14.0
+
 def probe(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path], capture_output=True, text=True, check=True)
     return json.loads(r.stdout)
@@ -107,7 +111,7 @@ def main():
         audio = {"durationSec": round(adur, 3), "sampleRate": sr, "channels": au.get("channels"), "codec": au.get("codec_name"), "integratedLUFS": I, "truePeakDb": tp}
         if abs(adur - vdur) > 0.25: issues.append(f"Tiếng {adur:.2f}s lệch hình {vdur:.2f}s")
         if sr != 48000: issues.append(f"Tiếng {sr} Hz, cần 48000")
-        if abs(I + 15) > 1.5: issues.append(f"Âm lượng {I:.1f} LUFS lệch mục tiêu -15")
+        if abs(I - TARGET_LUFS) > 1.5: issues.append(f"Âm lượng {I:.1f} LUFS lệch mục tiêu {TARGET_LUFS:.0f}")
         if tp > -0.5: issues.append(f"True peak {tp:.1f} dBTP vượt trần")   # AAC encoding may add a few tenths over the -1 dBTP WAV ceiling
         if I < -60: issues.append("Track tiếng gần như im lặng (mux nhầm track?)")
 

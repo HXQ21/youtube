@@ -91,6 +91,12 @@ def eyes(p, cx, ey, dx, kind, look=0.0, s=1.0):
         elif kind == "half":
             p.ell(x, ey + 2 * s, 9 * s, 8 * s, INK, 0)
             p.stroke([(x - 12 * s, ey - 4 * s), (x + 12 * s, ey - 4 * s)], 5 * s, INK)
+        elif kind == "wink":           # left eye open (dot), right eye a closed happy arc
+            if side < 0:
+                p.ell(x, ey, 12 * s, 16 * s, INK, 0)
+                p.dot(x + 4 * s, ey - 6 * s, 4.5 * s, "#ffffff")
+            else:
+                p.arc(x, ey + 6 * s, 15 * s, 12 * s, 200, 340, 6 * s, INK)
 
 
 def brows(p, cx, by, dx, kind, s=1.0):
@@ -104,6 +110,8 @@ def brows(p, cx, by, dx, kind, s=1.0):
             p.stroke([(x - side * 14 * s, by + 6 * s), (x + side * 12 * s, by - 6 * s)], 5 * s, INK)
         elif kind == "high":
             p.arc(x, by - 4 * s, 14 * s, 9 * s, 200, 340, 5 * s, INK)
+        elif kind == "focus":          # concentrating: a little lower, the inner ends drawn slightly down
+            p.stroke([(x - side * 15 * s, by + 4 * s), (x + side * 13 * s, by - 1 * s)], 5.5 * s, INK)
 
 
 def mouth(p, kind, mx, my, s=1.0, hidden_top=False):
@@ -143,7 +151,111 @@ FACES = {   # eyes, brows, mouth
     "dazed": ("half", None, "wave"),
     "stern": ("half", "angry", "frown"),
     "lick": ("happy", None, "grin"),
+    "wink": ("wink", None, "smile"),           # 2026-11-29 (spec T08), for the chef
+    "focused": ("dot", "focus", "flat"),
 }
+
+
+# ---------------------------------------------------------------- expression changes (2026-11-29 spec T08)
+# Bookshelf 1:56-2:18 ("BLENDED EMOTIONS", "BROWS FIRST, MOUTH LAST", "HIDDEN IN A BLINK" + a small head bounce) and
+# RicksClips "Why the Second Draw Always Wins" 0:00 -> 0:00.5: a face never snaps from one drawing to the next.
+#   expr = {"from": a, "to": b, "u": 0..1}  a change over ~10 frames (people.pose_key quantises u to tenths):
+#     phase 1  u 0.00-0.45  the brows morph from a to b (smoothstep); the same brows lift a little and settle back
+#     phase 2  u 0.32-0.52  when the eye shape changes, the eyes are shut (blink) and open on the new shape at u 0.42
+#     phase 3  u 0.42-1.00  the new mouth opens (scale 0.8 -> 1) while the head bounces: dy = -12 sin(pi (u-0.42)/0.58)
+#   expr = (a, b, t)        a blended emotion held still: brows t of the way from a to b, eyes and mouth of the nearer
+# u = 0 and u = 1 draw exactly the old single expressions (tests/draw_golden.py checks every old drawing is unchanged).
+# FACE_SPEC gives each expression as numbers (brow height / tilt / curve measured from its drawing, mouth openness and
+# curve, eye scale) for reports and tests; the drawing itself morphs the real brow strokes, so the end shapes are exact.
+class _Rec:
+    """a pen that only records strokes (the brow shapes, to morph between them)"""
+    def __init__(self):
+        self.lines = []
+
+    def stroke(self, pts, w, fill=None):
+        self.lines.append((list(pts), w))
+
+    def arc(self, cx, cy, rx, ry, a0, a1, w, fill=None):        # = pen.Pen.arc
+        self.stroke([(cx + rx * math.cos(rad(a0 + (a1 - a0) * i / 24)), cy + ry * math.sin(rad(a0 + (a1 - a0) * i / 24))) for i in range(25)], w)
+
+
+def _brow_lines(kind, cx=300.0, by=0.0, dx=40.0):
+    if not kind:
+        return []
+    r = _Rec()
+    brows(r, cx, by, dx, kind)
+    return r.lines
+
+
+def _resample(pts, n=25):
+    d = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        d.append(d[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    if d[-1] <= 0:
+        return [pts[0]] * n
+    out, j = [], 0
+    for i in range(n):
+        t = d[-1] * i / (n - 1)
+        while j < len(d) - 2 and d[j + 1] < t:
+            j += 1
+        k = (t - d[j]) / max(1e-9, d[j + 1] - d[j])
+        out.append((pts[j][0] + (pts[j + 1][0] - pts[j][0]) * k, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * k))
+    return out
+
+
+def smoothstep(x):
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _morph_brows(p, cx, by, dx, kb0, kb1, k, lift=0.0):
+    """brows k of the way from kind kb0 to kb1 (None = no brows: they grow from / shrink to their middle)"""
+    A, B = _brow_lines(kb0, cx, by, dx), _brow_lines(kb1, cx, by, dx)
+    if not A and not B:
+        return
+    if not A:
+        if k < 0.15:
+            return
+        A = [([(sum(x for x, _ in l) / len(l), sum(y for _, y in l) / len(l))] * 2, w) for l, w in B]
+    if not B:
+        if k > 0.85:
+            return
+        B = [([(sum(x for x, _ in l) / len(l), sum(y for _, y in l) / len(l))] * 2, w) for l, w in A]
+    for (la, wa), (lb, wb) in zip(A, B):
+        ra, rb = _resample(la), _resample(lb)
+        d = lambda p, q: math.hypot(p[0] - q[0], p[1] - q[1])
+        if d(ra[0], rb[-1]) + d(ra[-1], rb[0]) < d(ra[0], rb[0]) + d(ra[-1], rb[-1]):
+            rb = rb[::-1]                                     # the two strokes run opposite ways: match their ends
+        p.stroke([(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - lift) for a, b in zip(ra, rb)], wa + (wb - wa) * k, INK)
+
+
+def _spec_of(kinds):
+    e, b, m = kinds
+    lines = _brow_lines(b, 0.0, 0.0, 40.0)
+    if lines:
+        pts = lines[1][0]                                   # the right brow (side +1): inner end first
+        ys = [y for _, y in pts]
+        chord = [(pts[0][1] + (pts[-1][1] - pts[0][1]) * i / (len(pts) - 1)) for i in range(len(pts))]
+        brow = {"brow_y": round(sum(ys) / len(ys), 2), "brow_tilt": round(pts[0][1] - pts[-1][1], 2),
+                "brow_curve": round(max(c - y for c, y in zip(chord, ys)), 2)}
+    else:
+        brow = {"brow_y": None, "brow_tilt": 0.0, "brow_curve": 0.0}
+    return {"brow": b, **brow, "eye": e, "eye_scale": 1.0, "mouth": m,
+            "mouth_open": {"grin": 0.6, "laugh": 1.0, "O": 0.8}.get(m, 0.0),
+            "mouth_curve": {"smile": 1.0, "grin": 1.0, "laugh": 1.0, "frown": -1.0}.get(m, 0.0), "cheek_alpha": 1.0}
+
+
+FACE_SPEC = {name: _spec_of(kinds) for name, kinds in FACES.items()}
+
+
+def change_of(expr):
+    """normalise an expression argument: a name -> None; {"from", "to", "u"} -> ("move", a, b, u);
+    (a, b, t) -> ("mix", a, b, t)"""
+    if isinstance(expr, dict):
+        return ("move", expr["from"], expr["to"], float(expr["u"]))
+    if isinstance(expr, (tuple, list)) and len(expr) == 3 and isinstance(expr[2], (int, float)):
+        return ("mix", expr[0], expr[1], float(expr[2]))
+    return None
 
 
 def moustache(p, mx, my, w, col):
@@ -259,102 +371,150 @@ def _arm(p, sh, hand, side, skin, sleeve):
     p.ell(hand[0], hand[1], 13, 13, skin, 5)
 
 
-def draw_front(p, o, expr="neutral", blink=False, hands=None, look=0.0, hold=None):
+class _Mute:
+    """a pen that draws nothing: draw_front sends the parts that are not in the asked layer here"""
+    def __init__(self, p):
+        self.ol = getattr(p, "ol", OL)
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+def draw_front(p, o, expr="neutral", blink=False, hands=None, look=0.0, hold=None, face=None, layer="full"):
+    """face = (eyes, brows, mouth) overrides FACES[expr] part by part (people.react staggers the parts).
+    layer: "full" = the whole figure; "torso" = body, apron, neckerchief, skirt only (wrapped on the 3D trunk of the
+    hybrid rig, blender/rig25.py); "head" = hair, ears, face, hat only (the head card of the hybrid rig)"""
+    pb = p if layer in ("full", "torso") else _Mute(p)        # body parts
+    pl = p if layer == "full" else _Mute(p)                   # legs, shoes, trousers, arms, hands (3D sticks in the rig)
+    ph = p if layer in ("full", "head") else _Mute(p)         # head parts
     _ink(p)
+    # a change of expression (T08): u = 0 / 1 are the plain expressions, drawn exactly as before
+    ch = change_of(expr)
+    if ch and ch[0] == "move" and ch[3] <= 0.0:
+        expr, ch = ch[1], None
+    elif ch and ch[0] == "move" and ch[3] >= 1.0:
+        expr, ch = ch[2], None
+    elif ch and ch[0] == "mix" and ch[3] <= 0.0:
+        expr, ch = ch[1], None
+    elif ch and ch[0] == "mix" and ch[3] >= 1.0:
+        expr, ch = ch[2], None
+    if ch:
+        expr = ch[2] if ch[3] >= 0.5 else ch[1]               # the name used for extras (the nervous sweat drop)
     B = BUILD[o.get("build", "adult")]
     cx, hc, rx, ry, neck, tb = 300, B["hc"], B["rx"], B["ry"], B["neck"], B["tb"]
+    if ch and ch[0] == "move" and ch[3] > 0.42:               # phase 3: a small head bounce
+        hc = hc - 12 * math.sin(math.pi * (ch[3] - 0.42) / 0.58)
     skin = o["skin"]
     dress = o.get("dress")
     sole = 975
     # back hair, legs, shoes
-    hair_back(p, o, cx, hc, rx, ry)
+    hair_back(ph, o, cx, hc, rx, ry)
     lx = B["tw1"] * 0.42
     hip = tb - 8
     for side in (-1, 1):
         x = cx + side * lx
-        p.stroke([(x, hip), (x + side * 2, sole - 14)], B["leg"], o.get("legs", INK))
-        p.poly(rrect(x - 22 + side * 6, sole - 22, x + 22 + side * 10, sole + 2, 11), o.get("shoes", "#2a1c18"), 5)
+        pl.stroke([(x, hip), (x + side * 2, sole - 14)], B["leg"], o.get("legs", INK))
+        pl.poly(rrect(x - 22 + side * 6, sole - 22, x + 22 + side * 10, sole + 2, 11), o.get("shoes", "#2a1c18"), 5)
     # skirt / trousers / shorts
     if dress:
-        p.poly(trap(cx, neck + 60, sole - 70, B["tw1"] * 0.9, B["tw1"] * 1.25, 20), dress, OL)
+        pb.poly(trap(cx, neck + 60, sole - 70, B["tw1"] * 0.9, B["tw1"] * 1.25, 20), dress, OL)
     elif o.get("trousers"):
         for side in (-1, 1):
             x = cx + side * lx
-            p.poly(rrect(x - 19, tb - 30, x + 19, sole - 30, 8), o["trousers"], OL)
+            pl.poly(rrect(x - 19, tb - 30, x + 19, sole - 30, 8), o["trousers"], OL)
     elif o.get("shorts") and not o.get("apron"):
-        p.poly(rrect(cx - B["tw1"] + 6, tb - 30, cx + B["tw1"] - 6, tb + 60, 10), o["shorts"], OL)
+        pl.poly(rrect(cx - B["tw1"] + 6, tb - 30, cx + B["tw1"] - 6, tb + 60, 10), o["shorts"], OL)
     # torso
     body = belly(cx, neck, tb, B["tw0"], B["tw1"], 0.14 if o.get("build") == "stout" else 0.06)
     if not dress:
         if o.get("tails"):           # tail coat: coat panels hang below the waist
             for side in (-1, 1):
-                p.poly([(cx + side * 10, tb - 40), (cx + side * B["tw1"], tb - 40), (cx + side * B["tw1"] * 0.92, tb + 120), (cx + side * B["tw1"] * 0.45, tb + 120)], o["jacket"], OL)
-        p.poly(body, o["jacket"], OL)
+                pb.poly([(cx + side * 10, tb - 40), (cx + side * B["tw1"], tb - 40), (cx + side * B["tw1"] * 0.92, tb + 120), (cx + side * B["tw1"] * 0.45, tb + 120)], o["jacket"], OL)
+        pb.poly(body, o["jacket"], OL)
         if o.get("vest"):
-            p.poly([(cx - 34, neck + 10), (cx + 34, neck + 10), (cx + 40, tb - 4), (cx, tb + 14), (cx - 40, tb - 4)], o["vest"], 5)
-            p.poly([(cx - 34, neck + 4), (cx + 34, neck + 4), (cx, neck + 90)], o.get("shirt", "#f4efe4"), 4)
+            pb.poly([(cx - 34, neck + 10), (cx + 34, neck + 10), (cx + 40, tb - 4), (cx, tb + 14), (cx - 40, tb - 4)], o["vest"], 5)
+            pb.poly([(cx - 34, neck + 4), (cx + 34, neck + 4), (cx, neck + 90)], o.get("shirt", "#f4efe4"), 4)
         if o.get("buttons2"):
             for row in range(3):
                 for side in (-1, 1):
-                    p.ell(cx + side * 22, neck + 70 + row * 34, 4.5, 4.5, "#e8e2d6", 2.5)
+                    pb.ell(cx + side * 22, neck + 70 + row * 34, 4.5, 4.5, "#e8e2d6", 2.5)
         elif o.get("buttons"):
             for row in range(4):
-                p.ell(cx, neck + 60 + row * 36, 4.5, 4.5, "#e8e2d6", 2.5)
+                pb.ell(cx, neck + 60 + row * 36, 4.5, 4.5, "#e8e2d6", 2.5)
     else:
-        p.poly(trap(cx, neck, neck + 150, B["tw0"], B["tw1"] * 0.92), dress, OL)
+        pb.poly(trap(cx, neck, neck + 150, B["tw0"], B["tw1"] * 0.92), dress, OL)
         if o.get("shawl"):
-            p.poly([(cx - B["tw0"] - 6, neck + 4), (cx + B["tw0"] + 6, neck + 4), (cx + B["tw0"] * 0.6, neck + 78), (cx, neck + 112), (cx - B["tw0"] * 0.6, neck + 78)], o["shawl"], OL)
+            pb.poly([(cx - B["tw0"] - 6, neck + 4), (cx + B["tw0"] + 6, neck + 4), (cx + B["tw0"] * 0.6, neck + 78), (cx, neck + 112), (cx - B["tw0"] * 0.6, neck + 78)], o["shawl"], OL)
     if o.get("apron"):
         y0 = neck + 0.42 * (tb - neck)
         y1 = tb + B["apron"]
         w0, w1 = B["tw1"] * 0.98, B["tw1"] * 1.02
-        p.poly(rrect(cx - w0, y0, cx + w1, y1, 26), o["apron"], OL)
-        p.stroke([(cx - w0, y0 + 2), (cx + w1, y0 + 2)], 6, mix_hex(o["apron"], INK, 0.25))
+        pb.poly(rrect(cx - w0, y0, cx + w1, y1, 26), o["apron"], OL)
+        pb.stroke([(cx - w0, y0 + 2), (cx + w1, y0 + 2)], 6, mix_hex(o["apron"], INK, 0.25))
         for k in range(5):           # a dusting of flour on the master's apron
             if o.get("hat") == "toque":
-                p.dot(cx - 40 + 23 * k, y1 - 30 - 14 * (k % 2), 4, "#efe6d4")
+                pb.dot(cx - 40 + 23 * k, y1 - 30 - 14 * (k % 2), 4, "#efe6d4")
     # neckerchief: triangle + knot + two tails
     if o.get("neck"):
         nc = o["neck"]
         k = rx / 128
-        p.poly([(cx - 62 * k, neck - 8), (cx + 62 * k, neck - 8), (cx, neck + 40 * k)], nc, 5)
-        p.poly([(cx - 4, neck + 10), (cx - 34 * k, neck + 52 * k), (cx - 10, neck + 56 * k)], nc, 4)
-        p.poly([(cx + 4, neck + 10), (cx + 34 * k, neck + 52 * k), (cx + 10, neck + 56 * k)], nc, 4)
-        p.ell(cx, neck + 12, 13 * k, 11 * k, nc, 4)
+        pb.poly([(cx - 62 * k, neck - 8), (cx + 62 * k, neck - 8), (cx, neck + 40 * k)], nc, 5)
+        pb.poly([(cx - 4, neck + 10), (cx - 34 * k, neck + 52 * k), (cx - 10, neck + 56 * k)], nc, 4)
+        pb.poly([(cx + 4, neck + 10), (cx + 34 * k, neck + 52 * k), (cx + 10, neck + 56 * k)], nc, 4)
+        pb.ell(cx, neck + 12, 13 * k, 11 * k, nc, 4)
     # arms (default: hanging at the sides) + hands later, over the body
     shoulders = [(cx - B["tw0"] + 8, neck + 28), (cx + B["tw0"] - 8, neck + 28)]
     rest = [(cx - B["tw1"] * 1.12 - 16, tb - 40), (cx + B["tw1"] * 1.12 + 16, tb - 40)]
     hs = [(hands[i] if hands and hands[i] else rest[i]) for i in (0, 1)]
     # head: ears behind, face, cheeks, features
     for side in (-1, 1):
-        p.ell(cx + side * rx * 0.98, hc + 8, 18, 22, skin, 5)
-    p.ell(cx, hc, rx, ry, skin, OL)
-    hair_front(p, o, cx, hc, rx, ry)
-    kind_e, kind_b, kind_m = FACES.get(expr, FACES["neutral"])
+        ph.ell(cx + side * rx * 0.98, hc + 8, 18, 22, skin, 5)
+    ph.ell(cx, hc, rx, ry, skin, OL)
+    hair_front(ph, o, cx, hc, rx, ry)
+    kind_e, kind_b, kind_m = face or FACES.get(expr, FACES["neutral"])
+    ms = 1.0
+    if ch and not face:
+        (e0, b0, m0), (e1, b1, m1), u = FACES.get(ch[1], FACES["neutral"]), FACES.get(ch[2], FACES["neutral"]), ch[3]
+        if o.get("moustache"):                                # these characters always show brows ("up" when none is set)
+            b0, b1 = b0 or "up", b1 or "up"
+        if ch[0] == "mix":
+            kb = (b0, b1, u)
+            kind_e, kind_m = (e0, m0) if u < 0.5 else (e1, m1)
+        else:
+            k1 = smoothstep(u / 0.45)
+            kb = (b0, b1, k1)
+            kind_e = "blink" if e0 != e1 and 0.32 <= u < 0.52 else (e0 if u < 0.42 else e1)
+            kind_m = m0 if u < 0.42 else m1
+            if u >= 0.42 and m0 != m1:
+                ms = 0.8 + 0.2 * smoothstep((u - 0.42) / 0.58)
     if blink and kind_e in ("dot", "wide", "half"):
         kind_e = "blink"
     ey, dx = hc - ry * 0.08, rx * 0.36
     for side in (-1, 1):
-        p.ell(cx + side * rx * 0.58, hc + ry * 0.28, 20, 12, BLUSH, 0)
-    eyes(p, cx, ey, dx, kind_e, look)
-    if kind_b:
-        brows(p, cx, ey - 32, dx, kind_b)
+        ph.ell(cx + side * rx * 0.58, hc + ry * 0.28, 20, 12, BLUSH, 0)
+    eyes(ph, cx, ey, dx, kind_e, look)
+    if ch and not face:
+        b0, b1, k = kb
+        lift = 6.0 * math.sin(math.pi * k) if (b0 == b1 and ch[0] == "move") else 0.0    # same brows: a lift, then settle
+        _morph_brows(ph, cx, ey - 32, dx, b0, b1, k, lift)
+    elif kind_b:
+        brows(ph, cx, ey - 32, dx, kind_b)
     elif o.get("moustache"):
-        brows(p, cx, ey - 32, dx, "up")
+        brows(ph, cx, ey - 32, dx, "up")
     my = hc + ry * 0.5
     if o.get("nose"):
-        p.ell(cx + look * 4, hc + ry * 0.16, 21, 18, mix_hex(skin, "#e0705a", 0.45), 5)
+        ph.ell(cx + look * 4, hc + ry * 0.16, 21, 18, mix_hex(skin, "#e0705a", 0.45), 5)
     if o.get("moustache"):
-        mouth(p, kind_m, cx, my + 8)
-        moustache(p, cx + look * 4, hc + ry * 0.36, 82, o["moustache"])
+        mouth(ph, kind_m, cx, my + 8, ms)
+        moustache(ph, cx + look * 4, hc + ry * 0.36, 82, o["moustache"])
     else:
-        mouth(p, kind_m, cx, my)
+        mouth(ph, kind_m, cx, my, ms)
     if expr == "nervous":
-        p.poly([(cx + rx * 0.78, hc - ry * 0.55), (cx + rx * 0.7, hc - ry * 0.3), (cx + rx * 0.86, hc - ry * 0.3)], "#8ac6ea", 3)
-    hat(p, o, cx, hc, rx, ry)
+        ph.poly([(cx + rx * 0.78, hc - ry * 0.55), (cx + rx * 0.7, hc - ry * 0.3), (cx + rx * 0.86, hc - ry * 0.3)], "#8ac6ea", 3)
+    hat(ph, o, cx, hc, rx, ry)
     # arms + hands on top
     for i, side in ((0, -1), (1, 1)):
-        _arm(p, shoulders[i], hs[i], side, skin, None)
+        _arm(pl, shoulders[i], hs[i], side, skin, None)
     return hs
 
 

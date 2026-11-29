@@ -295,20 +295,20 @@ test("CLI: final render stops with the asset id and folder when a required asset
 });
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-test("film: AI segments never cross a location or a shot, stay <= 15 s, and short ones are generated at 4 s", async () => {
+test("film: AI segments (retired Seedance mode) never cross a location or a shot, stay <= 15 s, and short ones are generated at 4 s", async () => {
   const film = await import("../scripts/lib/film.mjs");
   const shot = (id, scene, a, b) => ({ id, scene, a, b, note: `note ${id}` });
   const tl = { fps: 30, shots: [shot("a", "bakery", 0, 60), shot("b", "bakery", 60, 300), shot("c", "bakery", 300, 500), shot("d", "street", 500, 530), shot("e", "bakery", 530, 900)] };
-  const s = film.planSegments(tl);
+  const s = film.planSegments(tl, { mode: "ai" });
   assert.deepEqual(s.map((g) => [g.scene, g.shots.join("")]), [["bakery", "ab"], ["bakery", "c"], ["street", "d"], ["bakery", "e"]]);
   assert.ok(s.every((g) => g.genSec >= 4 && g.genSec <= 15 && g.genSec >= g.sec - 1e-6));
   assert.equal(s[2].genSec, 4);                                    // a 1 s street insert is made at 4 s and trimmed
-  assert.throws(() => film.planSegments({ fps: 30, shots: [shot("x", "bakery", 0, 16 * 30)] }), /15s/);
+  assert.throws(() => film.planSegments({ fps: 30, shots: [shot("x", "bakery", 0, 16 * 30)] }, { mode: "ai" }), /15s/);
   // a new segment at every change of city, era or legend status, even inside one set
   const tl2 = { fps: 30, width: 1080, height: 1920, events: [{ type: "action", name: "kick", frame: 40 }], shots: [
     { ...shot("v", "street", 0, 60), params: { place: "vienna" } }, { ...shot("p", "street", 60, 120), params: { place: "paris" } },
     { ...shot("l", "page", 120, 180), legend: true, params: {} }, { ...shot("d", "page", 180, 240), params: {} }] };
-  const s2 = film.planSegments(tl2);
+  const s2 = film.planSegments(tl2, { mode: "ai" });
   assert.deepEqual(s2.map((g) => g.shots.join("")), ["v", "p", "l", "d"]);
   // the segment key follows the content of that stretch only
   const k = film.segmentKey(tl2, s2[0]), moved = { ...tl2, events: [{ ...tl2.events[0], frame: 43 }] };
@@ -339,4 +339,124 @@ test("film: AI segments never cross a location or a shot, stay <= 15 s, and shor
     { video: "{{res:v}}", chars: [{ file: "x/officer-v1.png", tag: "{{res:o}}" }], style: "{{res:s}}" });
   assert.match(pr2, /in \{\{res:v\}\} to generate/); assert.match(pr2, /Define a man in a black top hat.* in \{\{res:o\}\} as the officer\./);
   assert.match(pr2, /Use \{\{res:s\}\} as the visual style reference/);
+});
+
+// ------------------------------------------------------------ 2026-11-29 spec, Phase 0
+test("loudness: qa_stream.py checks the same -14 LUFS target that mix.py aims for (T02)", () => {
+  const target = (f) => Number(/^TARGET_LUFS\s*=\s*(-?[\d.]+)/m.exec(fs.readFileSync(f, "utf8"))?.[1]);
+  assert.equal(target("scripts/audio/mix.py"), -14);
+  assert.equal(target("scripts/qa/qa_stream.py"), target("scripts/audio/mix.py"));
+  const qa = fs.readFileSync("scripts/qa/qa_stream.py", "utf8");
+  assert.match(qa, /abs\(I - TARGET_LUFS\) > 1\.5/);
+  assert.doesNotMatch(qa, /I \+ 15|mục tiêu -15/);
+  // a mix that mix.py accepts (-15 .. -13 LUFS, and -13.2 after AAC) passes qa's window
+  for (const I of [-15.0, -14.0, -13.49, -13.2, -13.0]) assert.ok(Math.abs(I - -14) <= 1.5, `${I}`);
+});
+
+test("dissolve: always its own segment boundary, 6-frame handles on both sides, picture frame == timeline frame (T03)", async () => {
+  const film = await import("../scripts/lib/film.mjs");
+  const dz = await import("../src/edit/dissolve.ts");
+  assert.equal(film.DISSOLVE, dz.DISSOLVE); assert.equal(film.DISSOLVE_HALF, 6);
+  const sh = (id, a, b, transition = "cut", scene = "kitchen") => ({ id, scene, a, b, transition, params: {} });
+  // (a) a dissolve between two shots of the same set still splits; a cut does not
+  const tl = { fps: 30, width: 1080, height: 1920, totalFrames: 400, events: [], shots: [sh("q1", 0, 54, "dissolve"), sh("q2", 54, 144), sh("q3", 144, 210, "dissolve"), sh("q4", 210, 300), sh("q5", 300, 400, "dissolve", "street")] };
+  const segs = film.planSegments(tl);
+  assert.deepEqual(segs.map((g) => g.shots.join(",")), ["q1,q2", "q3,q4", "q5"]);   // the first shot's dissolve is no boundary
+  assert.deepEqual(segs.map((g) => [g.pre, g.post]), [[0, 6], [6, 6], [6, 0]]);
+  // handles change the segment key (an old render without them is never used); no handles = the old key
+  assert.notEqual(film.segmentKey(tl, segs[1]), film.segmentKey(tl, { ...segs[1], pre: 0, post: 0 }));
+  // handles never leave the film (they may reach past a short neighbour segment: the file only needs those frames)
+  const edge = film.planSegments({ fps: 30, totalFrames: 63, shots: [sh("x", 0, 3), sh("y", 3, 60, "dissolve"), sh("z", 60, 63, "dissolve", "street")] });
+  assert.deepEqual(edge.map((g) => [g.a, g.pre, g.b, g.post]), [[0, 0, 3, 6], [3, 3, 60, 3], [60, 6, 63, 0]]);
+  // (b) the picture placed by picturesFor, laid by pictureWindow: zero frames of drift for every picture and frame
+  const pics = film.picturesFor(segs, (g) => ({ src: `guide/${g.id}.mp4`, kind: "blender" }));
+  assert.deepEqual(pics.map((p) => [p.from, p.frames, p.start, p.tail]), [[0, 144, 0, 6], [144, 156, 6, 6], [300, 100, 6, 0]]);
+  for (const p of pics) {
+    const w = dz.pictureWindow(tl.shots, pics, p);
+    assert.equal(w.startFrom + (p.from - w.seqFrom), p.start, `${p.src}: startFrom + (from - seqFrom) == start`);
+    assert.ok(w.startFrom >= 0 && w.seqFrom >= 0, "never before the file or the film");
+    assert.ok(w.startFrom + w.dur <= p.start + p.frames + p.tail, "never past the end of the file");
+    for (let f = w.seqFrom; f < w.seqFrom + w.dur; f++) assert.equal(w.startFrom + (f - w.seqFrom), p.start + (f - p.from));
+  }
+  // the overlap: 12 frames centred on the cut, incoming fades in from ~0 to 1, outgoing stays opaque under it
+  const [w0, w1] = [dz.pictureWindow(tl.shots, pics, pics[0]), dz.pictureWindow(tl.shots, pics, pics[1])];
+  assert.equal(w0.post, 6); assert.equal(w1.pre, 6); assert.equal(w1.seqFrom, 138); assert.equal(w0.seqFrom + w0.dur, 150);
+  assert.ok(dz.pictureAlpha(w1.pre, pics[1], 138) < 0.1 && dz.pictureAlpha(w1.pre, pics[1], 149) > 0.9 && dz.pictureAlpha(w1.pre, pics[1], 150) === 1);
+  assert.equal(dz.pictureAlpha(w0.pre, pics[0], 149), 1);
+  // a picture without handles (old render) dissolves as a plain cut instead of shifting or freezing
+  const old = pics.map((p) => ({ ...p, start: 0, tail: 0 }));
+  assert.deepEqual(dz.pictureWindow(tl.shots, old, old[1]), { pre: 0, post: 0, seqFrom: 144, dur: 156, startFrom: 0 });
+});
+
+// ------------------------------------------------------------ 2026-11-29 spec, Phase 1
+const py = ["python", "python3"].find((x) => spawnSync(x, ["--version"]).status === 0);
+
+test("pace: a non-croissant dish with a static shot is read right, held seconds reported apart (T07)", { skip: !py && "no python" }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pace-"));
+  const note = (p, f) => `mục_đích_cắt: a; người: ${p}; món: ${f}; máy: b; sáng: c; tiếng: d`;
+  const sb = { shots: [
+    { id: "q1", pace: "hook", note: note("đầu bếp", "bột vàng nghệ trong muôi") },
+    { id: "q2", pace: "process", static: true, note: note("không có (cận chảo)", "-") },                   // process = food, whatever the note says
+    { id: "q3", pace: "story", note: "hands shake the wok, shrimp go in" },                                  // free text: generic words, not croissant
+    { id: "q4", pace: "insert", note: note("cận mặt đầu bếp", "không") }] };
+  const tl = { slug: "t", format: "short", fps: 30, durationSec: 9, words: [], shots: [{ id: "q1", a: 0, b: 54 }, { id: "q2", a: 54, b: 144, static: true }, { id: "q3", a: 144, b: 210 }, { id: "q4", a: 210, b: 270 }] };
+  fs.writeFileSync(path.join(dir, "sb.json"), JSON.stringify(sb)); fs.writeFileSync(path.join(dir, "tl.json"), JSON.stringify(tl));
+  const r = spawnSync(py, ["scripts/qa/pace.py", path.join(dir, "sb.json"), path.join(dir, "tl.json"), "-", path.join(dir, "p.md")], { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf8" } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Shot có món ăn \| 75 %/);
+  assert.match(r.stdout, /Shot có người hoặc tay \| 75 %/);
+  assert.match(r.stdout, /Đứng yên có chủ đích \(static\/hold\) \| 3\.0 s/);
+  assert.doesNotMatch(fs.readFileSync("scripts/qa/pace.py", "utf8"), /croissant|kipfer/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("sfx: kitchen names and a low-pass are accepted by the storyboard schema and kept in the timeline (T06)", () => {
+  const sfx = fs.readFileSync("scripts/audio/mix.py", "utf8");
+  for (const n of ["sizzle_hit", "sizzle_drop", "pour_batter", "lid_clack", "chop", "plate_set", "crisp_bite", "sizzle_loop", "oil_heat", "simmer", "kitchen_room"]) assert.match(sfx, new RegExp(`"${n}":`), n);
+  const cat = JSON.parse(fs.readFileSync("public/assets/sfx/CATALOG.json", "utf8")).sounds;
+  assert.equal(cat.sizzle_loop.kind, "loop"); assert.equal(cat.lid_clack.kind, "one");
+  assert.ok(Object.values(cat).every((x) => x.license === "CC0"));
+  const shot = { id: "q4", scene: "kitchen", from: "t01", events: [{ type: "sfx", name: "sizzle_loop", at: { segment: "t01", word: "x" }, durSec: 2, lowpassHz: 1800, lowpassAtSec: 1.5 }] };
+  assert.ok(cfg.StoryboardSchema.shape.shots.element.safeParse(shot).success);
+});
+
+// ------------------------------------------------------------ 2026-11-29 spec, Phase 2
+test("drawing: old brand expressions unchanged stroke for stroke; L2, L3 and the 3-phase expression change (T08)", { skip: !py && "no python" }, () => {
+  const env = { ...process.env, PYTHONIOENCODING: "utf8" };
+  const g = spawnSync(py, ["tests/draw_golden.py", "check", "tests/fixtures/brand_golden.json"], { encoding: "utf8", env });
+  assert.equal(g.status, 0, g.stdout + g.stderr); assert.match(g.stdout, /2200 drawings compared, 0 differ/);
+  const d = spawnSync(py, ["tests/draw_test.py"], { encoding: "utf8", env });
+  assert.equal(d.status, 0, d.stdout + d.stderr);
+});
+
+// ------------------------------------------------------------ 2026-11-29 spec, Phase 3
+test("film: Blender segments are not cut at 15 s, never padded, at most 60 s; the Seedance mode stays available (T10)", async () => {
+  const film = await import("../scripts/lib/film.mjs");
+  const sh = (id, a, b, scene = "kitchen") => ({ id, scene, a, b, params: {} });
+  // one 22 s stretch in the same kitchen: one segment, no 15 s error, genSec = sec
+  const s = film.planSegments({ fps: 30, shots: [sh("a", 0, 300), sh("b", 300, 660)] });
+  assert.deepEqual(s.map((g) => [g.shots.join(""), g.sec, g.genSec]), [["ab", 22, 22]]);
+  // a single 25 s shot is fine; a 1 s insert is not padded to 4 s
+  assert.equal(film.planSegments({ fps: 30, shots: [sh("x", 0, 750)] })[0].genSec, 25);
+  assert.equal(film.planSegments({ fps: 30, shots: [sh("i", 0, 30)] })[0].genSec, 1);
+  // over 60 s of one set: split at a shot boundary for render / resume
+  const long = film.planSegments({ fps: 30, shots: [sh("p", 0, 1200), sh("q", 1200, 2100)] });
+  assert.deepEqual(long.map((g) => g.shots.join("")), ["p", "q"]);
+  assert.throws(() => film.planSegments({ fps: 30, shots: [sh("x", 0, 16 * 30)] }, { mode: "ai" }), /15s/);
+});
+
+test("golden scene fixture: storyboard valid, q02 static with the sizzle on its first frame, A differs only in q02 (T11/T12)", () => {
+  const read = (f) => JSON.parse(fs.readFileSync(`tests/fixtures/banhxeo-gold/${f}`, "utf8"));
+  const B = cfg.StoryboardSchema.parse(read("short/storyboard.json")), A = cfg.StoryboardSchema.parse(read("variants/storyboard-A.json"));
+  const q2 = B.shots.find((s) => s.id === "q02");
+  assert.equal(q2.static, true); assert.equal(q2.contact.afterSec, 0);
+  assert.deepEqual(q2.contact.sfx.map((x) => x.sound), ["sizzle_hit", "sizzle_loop"]);
+  assert.equal(q2.contact.sfx[1].lowpassHz, 1800);
+  for (const id of ["q01", "q03", "q04"]) assert.deepEqual(A.shots.find((s) => s.id === id), B.shots.find((s) => s.id === id), id);
+  const a2 = A.shots.find((s) => s.id === "q02");
+  assert.equal(a2.static, false); assert.deepEqual(a2.params, { push: 0.08, side: 0.03 }); assert.deepEqual(a2.contact.sfx.map((x) => x.sound), ["steam"]);
+  // the B voice keeps a breath of >= 0.35 s between the end of line 1 and "Sizzle."
+  const w = read("short/voice/transcript.json").words, i = w.findIndex((x) => x.text === "Sizzle.");
+  assert.ok(w[i].startSec - w[i - 1].endSec >= 0.35);
+  assert.equal(read("episode.json").voice.voiceId, "hpp4J3VqNfWAUOO0d1Us");
 });

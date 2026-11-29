@@ -53,7 +53,7 @@ export const wickerTex = () => {
     g.fillStyle = "#b58449"; g.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 16) for (let x = 0; x < 256; x += 16) {
       const o = (x / 16 + y / 16) % 2; g.fillStyle = o ? "#c99a5c" : "#9c6d38"; g.fillRect(x + 1, y + 1, 14, 14);
-      g.fillStyle = "rgba(255,240,200,0.25)"; o ? g.fillRect(x + 2, y + 3, 12, 3) : g.fillRect(x + 3, y + 2, 3, 12);
+      g.fillStyle = "rgba(255,240,200,0.25)"; if (o) g.fillRect(x + 2, y + 3, 12, 3); else g.fillRect(x + 3, y + 2, 3, 12);
     }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 1); return t;

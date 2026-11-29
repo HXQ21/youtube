@@ -11,7 +11,7 @@ for _p in (HERE, os.path.join(HERE, "draw")):
 
 from gpwrite import new_character, write, hex_lin     # noqa: E402
 from pen import Pen                                   # noqa: E402
-from people import pose_key, SIZE, build_of           # noqa: E402
+from people import pose_key, SIZE, build_of, DRAW_VERSION           # noqa: E402
 
 SHARED = os.path.normpath(os.path.join(HERE, "..", "public", "assets", "shared"))
 
@@ -235,7 +235,8 @@ def card_png(who, v, frame=1, **pose):
     """draw one pose with Grease Pencil and render it once to a transparent PNG (cached by pose key)"""
     import hashlib
     key, draw = pose_key(who, v, frame, pose)
-    path = os.path.join(CARD_DIR, hashlib.sha1(key.encode()).hexdigest()[:16] + ".png")
+    # the drawing code's version is part of the name: a card baked by older drawing code is never reused (people.DRAW_VERSION)
+    path = os.path.join(CARD_DIR, hashlib.sha1((key + "|" + DRAW_VERSION).encode()).hexdigest()[:16] + ".png")
     if os.path.exists(path):
         return path
     sc = fresh_scene("_card_bake")
@@ -274,10 +275,90 @@ def card_png(who, v, frame=1, **pose):
     return path
 
 
-def card_mat(path):
-    """lit card material: the drawing as base colour, a little self-glow so faces stay readable in dark corners, alpha
-    cut-out (the card shades and casts a real shadow in its own shape)"""
-    name = "card_" + os.path.basename(path)
+def card_normals(path, edge_m=0.05, lift=1.6):
+    """'pillow' normal map for a flat card (2026-11-28, RicksClips plan: rim light that follows the light): the drawing's
+    alpha is blurred and its gradient tilts the normal outward near the silhouette, so a real light on one side brightens
+    that edge of the card like a rounded body would. Cached next to the card as <name>_n.png (Non-Color)."""
+    import numpy as np
+    out = path[:-4] + "_n.png"
+    if os.path.exists(out):
+        return out
+    img = bpy.data.images.load(path, check_existing=True)
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    a = px.reshape(h, w, 4)[:, :, 3]
+    k = 4                                               # work at 1/4 resolution: the normals are smooth anyway
+    hs, ws = h // k, w // k
+    small = a[:hs * k, :ws * k].reshape(hs, k, ws, k).mean(axis=(1, 3))
+    r = max(2, int(round(edge_m / ((CARD_Z1 - CARD_Z0) / h) / k)))     # edge width in small pixels
+
+    def box(x, axis):
+        c = np.cumsum(np.pad(x, [(r + 1, r) if i == axis else (0, 0) for i in range(2)], mode="edge"), axis=axis)
+        hi = np.take(c, range(2 * r + 1, c.shape[axis]), axis=axis)
+        lo = np.take(c, range(0, c.shape[axis] - 2 * r - 1), axis=axis)
+        return (hi - lo) / (2 * r + 1)
+    b = small
+    for _ in range(2):
+        b = box(box(b, 0), 1)
+    gy, gx = np.gradient(b)                              # rows grow upward (Blender pixels start at the bottom)
+    n = np.stack([-gx * r * lift, -gy * r * lift, np.ones_like(b)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    big = np.repeat(np.repeat(n, k, axis=0), k, axis=1)
+    full = np.zeros((h, w, 3), dtype=np.float32)
+    full[:, :, 2] = 1.0
+    full[:big.shape[0], :big.shape[1]] = big
+    rgba = np.concatenate([full * 0.5 + 0.5, np.ones((h, w, 1), dtype=np.float32)], axis=-1)
+    nimg = bpy.data.images.new(os.path.basename(out)[:-4], w, h, alpha=False, float_buffer=False)
+    nimg.pixels.foreach_set(rgba.ravel())
+    nimg.filepath_raw = out
+    nimg.file_format = "PNG"
+    nimg.save()
+    return out
+
+
+# light on a card (2026-11-28). The set lights are far stronger than a card needs (a plain lit card washes out), so
+# the card does not use the light level directly: it uses the RATIO of the light on the 'pillow' normals to the light on
+# the flat card. Ratio < CARD_SHADE_AT: the edge turned away from the light (shade band); > CARD_RIM_AT: the edge turned
+# toward it (rim highlight); otherwise the drawing as drawn. Independently, the flat light level x CARD_DARK_GAIN, kept
+# between CARD_FLOOR and 1, darkens a card in a dark corner or a cast shadow without ever going muddy.
+CARD_SHADE_AT, CARD_RIM_AT = 0.88, 1.06
+CARD_SHADE, CARD_RIM = 0.82, 1.32
+CARD_FLOOR = 0.6
+CARD_DARK_GAIN = 2.5
+CARD_EXPOSE = 2.1     # emission strength: the view transform (AgX) shows 1.0 white as ~0.8 grey
+
+# cel crescent + inner rim on a flat card (2026-11-29 spec T05; RicksClips "Why the Second Draw Always Wins" 0:04.5-0:09.6:
+# a soft crescent of shade on the far side of the round face, a thin warm rim on the side toward the sun; Bookshelf
+# 1:18-1:26 light-following shading, 6:11-6:28 a clean face at night). The card reads two object properties that
+# blender/shot.py keys every frame on the visible card: "key_side" = where the key light is, seen from the camera
+# (-1 = from the left of the frame, +1 = from the right, 0 = from the front or behind) and "night" (0 / 1).
+# Head and body are told apart on the card (head centre and radius in metres above the feet: people.SIZE); u_norm is
+# the horizontal position across the head (or the body) from -1 to 1. x = u_norm * key_side:
+#   x < CRESCENT_AT  -> crescent: x CRESCENT_GAIN, tinted cool (day / night colour), narrow soft terminator
+#   x > RIM_AT       -> inner rim near the outline: + RIM_ADD of a warm colour
+# At night the head never drops under NIGHT_FACE_FLOOR of its drawn colour (no muddy grey face), and a 3D object in
+# front of the card still shades it (the flat light level keeps the cast shadow).
+CRESCENT_AT, CRESCENT_SOFT, CRESCENT_GAIN = -0.25, 0.08, 0.84
+CRESCENT_DAY, CRESCENT_NIGHT = "#dce4f5", "#b8c8e8"
+RIM_AT, RIM_SOFT, RIM_ADD, RIM_COLOUR = 0.72, 0.08, 0.11, "#fff0d8"
+NIGHT_FACE_FLOOR = 0.9
+BODY_WIDTH = 1.15     # half width of the body / head radius
+
+
+def _lin(hexc):
+    """#rrggbb (sRGB) -> linear RGB, for node colour sockets"""
+    c = [int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+
+
+def card_mat(path, head_z=1.44, head_r=0.24):
+    """lit card material: the drawing with a cel crescent on the side away from the key light and an inner rim on
+    the side toward it (CRESCENT_* / RIM_* above, driven by the card's "key_side" and "night" properties); the scene
+    light's colour and level tint it and a cast shadow darkens it, never below a floor (higher on the face at night);
+    alpha cut-out (the card shades and casts a real shadow in its own shape). head_z / head_r: head centre and radius
+    above the feet (m) of this character's build."""
+    name = f"cardlit_{os.path.basename(path)}_{head_z:.3f}_{head_r:.3f}"
     m = bpy.data.materials.get(name)
     if m:
         return m
@@ -288,14 +369,120 @@ def card_mat(path):
     img = bpy.data.images.load(path, check_existing=True)
     tx = nt.nodes.new("ShaderNodeTexImage")
     tx.image, tx.interpolation, tx.extension = img, "Cubic", "CLIP"
-    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    b.inputs["Roughness"].default_value = 0.9
-    nt.links.new(tx.outputs["Color"], b.inputs["Base Color"])
-    nt.links.new(tx.outputs["Alpha"], b.inputs["Alpha"])
-    nt.links.new(tx.outputs["Color"], b.inputs["Emission Color"])
-    b.inputs["Emission Strength"].default_value = 0.25
+    # (the 2026-11-28 'pillow' normal map, card_normals, is no longer used here: the crescent and rim below replace it)
+    def light(normal):
+        d = nt.nodes.new("ShaderNodeBsdfDiffuse")
+        d.inputs["Color"].default_value = (1, 1, 1, 1)
+        if normal is not None:
+            nt.links.new(normal, d.inputs["Normal"])
+        r = nt.nodes.new("ShaderNodeShaderToRGB")
+        nt.links.new(d.outputs[0], r.inputs[0])
+        return r.outputs["Color"]
+
+    def math(op, a, b=None, clamp=False):
+        n = nt.nodes.new("ShaderNodeMath")
+        n.operation, n.use_clamp = op, clamp
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                nt.links.new(v, n.inputs[i])
+        return n.outputs[0]
+
+    def bw(c):
+        n = nt.nodes.new("ShaderNodeRGBToBW")
+        nt.links.new(c, n.inputs[0])
+        return n.outputs[0]
+    def attr(name):
+        n = nt.nodes.new("ShaderNodeAttribute")
+        n.attribute_type, n.attribute_name = "OBJECT", name
+        return n.outputs["Fac"]
+
+    def rgb(c):
+        n = nt.nodes.new("ShaderNodeRGB")
+        n.outputs[0].default_value = tuple(c) + (1.0,)
+        return n.outputs[0]
+
+    def mix(fac, a, b, blend="MIX"):
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", blend
+        if isinstance(fac, (int, float)):
+            mx.inputs["Factor"].default_value = fac
+        else:
+            nt.links.new(fac, mx.inputs["Factor"])
+        for sock, v in (("A", a), ("B", b)):
+            if isinstance(v, tuple):
+                mx.inputs[sock].default_value = v + (1.0,)
+            else:
+                nt.links.new(v, mx.inputs[sock])
+        return mx.outputs["Result"]
+
+    def soft(x, at, width, rising):
+        """0..1 ramp of width `width` centred on `at` (rising: 1 above at; else 1 below at)"""
+        d = math("SUBTRACT", x, at) if rising else math("SUBTRACT", at, x)
+        return math("ADD", math("DIVIDE", d, width), 0.5, clamp=True)
+    flat = light(None)
+    lf = bw(flat)
+    # where on the card: metres across (x) and up from the feet (z), then head / body coordinates
+    uv = nt.nodes.new("ShaderNodeTexCoord")
+    sx = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(uv.outputs["UV"], sx.inputs[0])
+    xm = math("MULTIPLY", math("SUBTRACT", sx.outputs["X"], 0.5), 2 * CARD_X)
+    zm = math("ADD", math("MULTIPLY", sx.outputs["Y"], CARD_Z1 - CARD_Z0), CARD_Z0)
+    hx = math("DIVIDE", xm, head_r)
+    hz = math("DIVIDE", math("SUBTRACT", zm, head_z), head_r)
+    rr = math("SQRT", math("ADD", math("MULTIPLY", hx, hx), math("MULTIPLY", hz, hz)))
+    in_head = soft(rr, 1.15, 0.1, False)                         # 1 inside the head circle (a little margin for hair)
+    bx = math("DIVIDE", xm, head_r * BODY_WIDTH)
+    un = math("ADD", bx, math("MULTIPLY", in_head, math("SUBTRACT", hx, bx)))    # mix(body, head, in_head)
+    side, night = attr("key_side"), attr("night")
+    x = math("MULTIPLY", un, side)
+    # body: a straight terminator at x = CRESCENT_AT. Head: a real crescent, the part of the head disc that lies outside
+    # the same disc shifted toward the light by (1 + CRESCENT_AT) * key_side, so on the head's equator the terminator
+    # sits exactly at x = CRESCENT_AT and it curves along the round face above and below
+    sh = math("SUBTRACT", hx, math("MULTIPLY", side, 1.0 + CRESCENT_AT))
+    dsh = math("SQRT", math("ADD", math("MULTIPLY", sh, sh), math("MULTIPLY", hz, hz)))
+    head_cres = soft(dsh, 1.0, CRESCENT_SOFT, True)
+    body_cres = soft(x, CRESCENT_AT, CRESCENT_SOFT, False)
+    cres = math("ADD", body_cres, math("MULTIPLY", in_head, math("SUBTRACT", head_cres, body_cres)))
+    cres = math("MULTIPLY", cres, soft(math("ABSOLUTE", side), 0.15, 0.1, True))     # no key light to a side: no crescent
+    rim = math("MULTIPLY", soft(x, RIM_AT, RIM_SOFT, True),
+               math("ADD", math("MULTIPLY", in_head, math("SUBTRACT", soft(rr, 0.72, 0.12, True), 1.0)), 1.0))   # head: only near its outline
+    cres_col = mix(night, tuple(CRESCENT_GAIN * c for c in _lin(CRESCENT_DAY)), tuple(CRESCENT_GAIN * c for c in _lin(CRESCENT_NIGHT)))
+    shade = mix(cres, (1.0, 1.0, 1.0), cres_col)                   # 1 outside the crescent, the cool gain inside
+    rim_add = mix(rim, (0.0, 0.0, 0.0), tuple(RIM_ADD * c for c in _lin(RIM_COLOUR)))
+    # light level and cast shadow, with a floor; at night the face keeps NIGHT_FACE_FLOOR
+    floor = math("ADD", CARD_FLOOR, math("MULTIPLY", math("MULTIPLY", night, in_head), NIGHT_FACE_FLOOR - CARD_FLOOR))
+    dark = math("MAXIMUM", math("MULTIPLY", lf, CARD_DARK_GAIN, clamp=True), floor)
+    sep = nt.nodes.new("ShaderNodeSeparateColor")        # the light's hue and saturation, value 1
+    sep.mode = "HSV"
+    nt.links.new(flat, sep.inputs["Color"])
+    tint = nt.nodes.new("ShaderNodeCombineColor")
+    tint.mode = "HSV"
+    nt.links.new(sep.outputs[0], tint.inputs[0])
+    nt.links.new(math("MULTIPLY", sep.outputs[1], 0.5), tint.inputs[1])   # half the light's saturation: skin stays skin
+    nt.links.new(dark, tint.inputs[2])
+
+    def mul(a, b):
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+        mx.inputs["Factor"].default_value = 1.0
+        nt.links.new(a, mx.inputs["A"])
+        nt.links.new(b, mx.inputs["B"])
+        return mx.outputs["Result"]
+    col = mix(1.0, mul(tx.outputs["Color"], mul(shade, tint.outputs["Color"])), rim_add, "ADD")
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Strength"].default_value = CARD_EXPOSE
+    nt.links.new(col, em.inputs["Color"])
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mixs = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(tx.outputs["Alpha"], mixs.inputs["Fac"])
+    nt.links.new(tr.outputs[0], mixs.inputs[1])
+    nt.links.new(em.outputs[0], mixs.inputs[2])
     o = nt.nodes.new("ShaderNodeOutputMaterial")
-    nt.links.new(b.outputs[0], o.inputs[0])
+    nt.links.new(mixs.outputs[0], o.inputs[0])
     for attr, val in (("surface_render_method", "DITHERED"), ("use_transparent_shadow", True), ("use_backface_culling", False)):
         try:
             setattr(m, attr, val)

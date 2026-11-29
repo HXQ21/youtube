@@ -1,0 +1,26 @@
+{
+ "locale": "en-US",
+ "title": "Bánh xèo staging test (9 s)",
+ "segments": [
+  {
+   "id": "t01",
+   "chapter": "test",
+   "text": "Pour it in, and listen."
+  },
+  {
+   "id": "t02",
+   "chapter": "test",
+   "text": "That hiss is the whole recipe."
+  },
+  {
+   "id": "t03",
+   "chapter": "test",
+   "text": "A quick swirl, and the edges go crisp."
+  },
+  {
+   "id": "t04",
+   "chapter": "test",
+   "text": "So why that name?"
+  }
+ ]
+}

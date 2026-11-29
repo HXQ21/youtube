@@ -5,6 +5,7 @@
 import React, { useMemo } from "react";
 import { AbsoluteFill, Audio, CalculateMetadataFunction, OffthreadVideo, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { captionChunks, captionLines } from "./captions";
+import { pictureAlpha, pictureWindow } from "./dissolve";
 import type { Picture, Timeline, TLShot } from "./types";
 
 export type AssemblyProps = { timeline: Timeline; pictures: Picture[]; mode?: "preview" | "final"; audio?: string };
@@ -14,17 +15,9 @@ export const calcAssembly: CalculateMetadataFunction<AssemblyProps> = ({ props }
 
 const PAPER = "#f3e7d3", INK = "#241726";
 const FONT = "'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif";
-const DIP = 7, WHIP = 4, DISSOLVE = 12;
+const DIP = 7, WHIP = 4;   // dissolve frames: ./dissolve.ts
 const src = (s: string) => (/^https?:/.test(s) ? s : staticFile(s));
 export const shotAt = (tl: Timeline, f: number): TLShot => tl.shots.find((s) => f >= s.a && f < s.b) ?? tl.shots[tl.shots.length - 1];
-
-/** opacity of picture `p` at frame f: 1 inside it; a dissolve into / out of it overlaps the neighbour by DISSOLVE frames */
-const pictureAlpha = (tl: Timeline, p: Picture, f: number) => {
-  const end = p.from + p.frames, into = shotAt(tl, p.from), after = tl.shots.find((s) => s.a === end);
-  if (into.transition === "dissolve" && f < p.from + DISSOLVE / 2) return Math.max(0, Math.min(1, (f - (p.from - DISSOLVE / 2)) / DISSOLVE));
-  if (after?.transition === "dissolve" && f >= end - DISSOLVE / 2) return Math.max(0, Math.min(1, 1 - (f - (end - DISSOLVE / 2)) / DISSOLVE));
-  return 1;
-};
 
 const Captions: React.FC<{ tl: Timeline }> = ({ tl }) => {
   const f = useCurrentFrame(), { width, height } = useVideoConfig(), portrait = height > width, t = f / tl.fps, short = tl.format === "short";
@@ -83,12 +76,13 @@ export const FoodAssembly: React.FC<AssemblyProps> = ({ timeline: tl, pictures, 
       <AbsoluteFill style={{ filter: filters || undefined, transform: whip > 0 ? `translateX(${((whipIn - whipOut) * 16).toFixed(2)}%) scale(${(1 + 0.34 * whip).toFixed(3)})`
         : kick > 0 ? `translate(${kx.toFixed(2)}%, ${ky.toFixed(2)}%) scale(${(1 + 0.03 * kick).toFixed(3)})` : undefined }}>
         {pictures.map((p, k) => {
-          const pre = shotAt(tl, p.from).transition === "dissolve" ? DISSOLVE / 2 : 0, post = tl.shots.find((s) => s.a === p.from + p.frames)?.transition === "dissolve" ? DISSOLVE / 2 : 0;
-          const a = Math.max(0, p.from - pre), dur = p.frames + (p.from - a) + post;
+          // a dissolve overlaps only as far as both files have handle frames (start / tail, rendered by film.mjs guide),
+          // so the file frame at timeline frame f is always start + (f - from): never shifted, never frozen past its end
+          const w = pictureWindow(tl.shots, pictures, p);
           return (
-            <Sequence key={k} from={a} durationInFrames={dur} layout="none">
-              <AbsoluteFill style={{ opacity: pictureAlpha(tl, p, f) }}>
-                <OffthreadVideo src={src(p.src)} startFrom={Math.max(0, (p.start ?? 0) - (p.from - a))} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            <Sequence key={k} from={w.seqFrom} durationInFrames={w.dur} layout="none">
+              <AbsoluteFill style={{ opacity: pictureAlpha(w.pre, p, f) }}>
+                <OffthreadVideo src={src(p.src)} startFrom={w.startFrom} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               </AbsoluteFill>
             </Sequence>
           );

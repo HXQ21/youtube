@@ -95,7 +95,7 @@ def build(who="baker", v=0):
             ob.location = (x, 0, z)
             counts[label] = len(prims)
             _text(col, label, ox + 8, oy - 14, 22, lab)
-    _text(col, f"{who} v{v}: drawn by Blender Grease Pencil (blender/draw, style {people.STYLE})", 18, H - 22, 30, title)
+    _text(col, f"{who} v{v}: drawn by Blender Grease Pencil (blender/draw/{people.style_of(who).__name__}.py)", 18, H - 22, 30, title)
 
     cam = bpy.data.cameras.new("castCam")
     cam.type = "ORTHO"

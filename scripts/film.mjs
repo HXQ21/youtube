@@ -1,9 +1,12 @@
 // The film after three.js: Blender renders each stretch (2026-11-26: the user dropped Seedance, "loại bỏ seedance sử
 // dụng blender cho các khâu kết hợp remotion"; --quality final adds the channel look, blender/look.py), Remotion assembles.
-//   node scripts/film.mjs segments --episode <slug> [--format short]          cut the timeline into AI segments (<= 15 s, one location each)
+//   node scripts/film.mjs segments --episode <slug> [--format short]          cut the timeline into render segments (one location each, <= 60 s, a new one at each dissolve)
 //   node scripts/film.mjs guide    --episode <slug> [--segment s01] [--quality draft|preview|final] [--look ink|toon|none] [--frames a-b]
 //                                   Blender render of each segment from blender/sets/<scene>.blend -> out/<slug>/<format>/guide/sNN.mp4
 //                                   final = the picture of the film (ink lines on the set; --look toon adds cel bands)
+//                                   [--rig card|3d] forces every character to the flat card or the hybrid 3D rig (blender/rig25.py)
+//   node scripts/film.mjs check    --episode <slug> [--segment s01]         measure the 2026-11-28 plan's requirements on the render
+//                                   (scripts/qa/req_check.py: camera hold, grip distance, reaction, food light, contact sound)
 // Retired 2026-11-26 (kept, not in the flow): ai / approve, Seedance 2.0 Mini on Dreamina.
 //   node scripts/film.mjs ai       --episode <slug> [--segment s01]         quote every segment on Dreamina (no credits spent)
 //   node scripts/film.mjs ai       --episode <slug> --segment s01 --run --credit-ceiling N    generate after the user approved N credits
@@ -71,10 +74,27 @@ const segments = () => {
   const c = ctx(), s = planSegments(c.tl);
   writeJson(c.segFile, { timeline: rel(c.tf), segments: s });
   const total = s.reduce((n, g) => n + g.genSec, 0);
-  console.log(`${s.length} đoạn AI, tổng ${total}s tạo (phim ${c.tl.durationSec}s) -> ${rel(c.segFile)}`);
-  for (const g of s) console.log(`  ${g.id}  ${g.scene.padEnd(10)} ${(g.a / c.tl.fps).toFixed(2)}–${(g.b / c.tl.fps).toFixed(2)}s  ${g.sec}s -> tạo ${g.genSec}s  shot ${g.shots.join(",")}`);
+  console.log(`${s.length} đoạn dựng Blender, tổng ${+total.toFixed(2)}s (phim ${c.tl.durationSec}s) -> ${rel(c.segFile)}`);
+  for (const g of s) console.log(`  ${g.id}  ${g.scene.padEnd(10)} ${(g.a / c.tl.fps).toFixed(2)}–${(g.b / c.tl.fps).toFixed(2)}s  ${g.sec}s -> tạo ${g.genSec}s  shot ${g.shots.join(",")}${g.pre || g.post ? `  (dư dissolve: ${g.pre} khung trước, ${g.post} khung sau)` : ""}`);
   const missing = [...new Set(s.map((g) => g.scene))].filter((sc) => !fs.existsSync(path.join(SETS, `${sc}.blend`)));
   if (missing.length) console.log(`Bối cảnh Blender chưa có: ${missing.map((m) => `blender/sets/${m}.blend`).join(", ")}`);
+};
+
+// ------------------------------------------------------------------ check: measure the plan's requirements on the render
+/** scripts/qa/req_check.py on each rendered segment (frames + track.json from blender/shot.py, the timeline, the mix
+ *  report): one row per requirement with its number, threshold and ĐẠT / KHÔNG ĐẠT / CHƯA ĐO (2026-11-28, #34) */
+const check = () => {
+  const c = ctx(), mix = path.join(c.ep.p.audioDir, "mix_report.json");
+  let bad = 0;
+  for (const g of pick(loadSegments(c))) {
+    const gdir = path.join(c.dir, "guide", g.id);
+    if (!fs.existsSync(path.join(gdir, "track.json"))) { console.log(`${g.id}: chưa render (chạy guide trước)`); continue; }
+    console.log(`${g.id}: đo yêu cầu trên ${rel(gdir)}`);
+    const r = spawnSync(process.platform === "win32" ? "python" : "python3", [path.join(ROOT, "scripts", "qa", "req_check.py"), gdir, c.tf, String(g.a - (g.pre ?? 0)), fs.existsSync(mix) ? mix : "-"], { encoding: "utf8" });
+    process.stdout.write(r.stdout); if (r.stderr) process.stderr.write(r.stderr);
+    if (r.status !== 0) bad++;
+  }
+  if (bad) process.exitCode = 1;
 };
 
 // ------------------------------------------------------------------ guide: Blender layout render
@@ -99,9 +119,9 @@ const guide = async () => {
     if (!fs.existsSync(set)) throw new ConfigError(`Chưa có bối cảnh ${rel(set)} cho đoạn ${g.id} (dựng qua Blender MCP theo quy ước CAM-/MARK-)`);
     const fdir = path.join(c.dir, "guide", g.id), out = path.join(c.dir, "guide", `${g.id}.mp4`);
     fs.rmSync(fdir, { recursive: true, force: true }); fs.mkdirSync(fdir, { recursive: true });
-    const extra = [...(args.frames ? ["--frames", String(args.frames)] : []), ...(args.look ? ["--look", String(args.look)] : [])];
-    // the 4 s padding was for Seedance's minimum clip; a final render stops where the segment stops
-    const gseg = q === "final" ? { ...g, genSec: g.sec } : g;
+    const extra = [...(args.frames ? ["--frames", String(args.frames)] : []), ...(args.look ? ["--look", String(args.look)] : []), ...(args.rig ? ["--rig", String(args.rig)] : [])];
+    // segments planned before 2026-11-29 may still carry the 4 s Seedance padding; a render stops where the segment stops
+    const gseg = { ...g, genSec: g.sec };
     const t0 = Date.now();
     const r = await runBlender(exe, ["-b", set, "--python-exit-code", "1", "--python", path.join(ROOT, "blender", "shot.py"), "--",
       "--timeline", c.tf, "--segment", JSON.stringify(gseg), "--out", fdir, "--quality", q, ...extra]);
@@ -111,9 +131,19 @@ const guide = async () => {
       const ff = spawnSync("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", "-framerate", String(c.tl.fps), "-i", path.join(fdir, "f%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", out]);
       if (ff.status !== 0) throw new Error(`ffmpeg lỗi khi ghép ${g.id}`);
       // frozen check (#23): any stretch of 0.5 s or more with no visible change inside the story part of the segment
-      const fz = spawnSync("ffmpeg", ["-hide_banner", "-i", out, "-t", String(g.sec), "-vf", "freezedetect=n=0.002:d=0.5", "-map", "0:v", "-f", "null", "-"], { encoding: "utf8" });
-      const frozen = [...`${fz.stderr}`.matchAll(/freeze_duration: ([\d.]+)/g)].reduce((n, m) => n + Number(m[1]), 0);
-      if (frozen > 0) console.log(`  CHÚ Ý ${g.id}: ${frozen.toFixed(1)}s / ${g.sec}s đứng yên (mục tiêu ≤ 3 %): thêm chuyển động máy (CAM-<tên>End, push/side) hoặc động tác`);
+      // the story part of the file starts after the dissolve pre-handle (g.pre frames, held on the first shot's first frame)
+      const preSec = (g.pre ?? 0) / c.tl.fps;
+      const fz = spawnSync("ffmpeg", ["-hide_banner", "-ss", preSec.toFixed(4), "-i", out, "-t", String(g.sec), "-vf", "freezedetect=n=0.002:d=0.5", "-map", "0:v", "-f", "null", "-"], { encoding: "utf8" });
+      // stillness on purpose is not a fault (2026-11-29 spec T07): a "static": true shot for its whole length, a "hold"
+      // shot after its settle (cameraBehavior hold)
+      const holds = c.tl.shots.filter((s) => g.shots.includes(s.id) && (s.static || s.hold))
+        .map((s) => [(s.a + (s.static ? 0 : s.hold.settleFrames) - g.a) / c.tl.fps, (s.b - g.a) / c.tl.fps]);
+      const starts = [...`${fz.stderr}`.matchAll(/freeze_start: ([\d.]+)/g)].map((m) => Number(m[1])), ends = [...`${fz.stderr}`.matchAll(/freeze_end: ([\d.]+)/g)].map((m) => Number(m[1]));
+      const spans = starts.map((s0, i) => [s0, ends[i] ?? g.sec]);
+      const inHold = (x0, x1) => holds.reduce((n, [h0, h1]) => n + Math.max(0, Math.min(x1, h1) - Math.max(x0, h0)), 0);
+      const frozen = spans.reduce((n, [x0, x1]) => n + (x1 - x0) - inHold(x0, x1), 0), held = spans.reduce((n, [x0, x1]) => n + inHold(x0, x1), 0);
+      if (frozen > 0.01) console.log(`  CHÚ Ý ${g.id}: ${frozen.toFixed(1)}s / ${g.sec}s đứng yên ngoài các shot static / hold (mục tiêu ≤ 3 %): thêm chuyển động máy (CAM-<tên>End, push/side) hoặc động tác`);
+      if (held > 0) console.log(`  ${g.id}: ${held.toFixed(1)}s đứng yên có chủ đích (static / hold)`);
       // exposure (#24): Seedance copies a washed-out or crushed guide
       const shotsOf = c.tl.shots.filter((s) => g.shots.includes(s.id)), light = shotsOf.filter((s) => s.light === "night").length * 2 > shotsOf.length ? "night" : shotsOf.some((s) => s.light === "golden") ? "golden" : "day";
       const ex = spawnSync(process.platform === "win32" ? "python" : "python3", [path.join(ROOT, "scripts", "qa", "guide_check.py"), out, String(g.sec), light], { encoding: "utf8" });
@@ -123,10 +153,11 @@ const guide = async () => {
       const fc = path.join(fdir, "frame_check.json"), framingIssues = fs.existsSync(fc) ? readJson(fc) : [];
       if (framingIssues.length) console.log(`  CHÚ Ý ${g.id}: khung hình ${[...new Set(framingIssues.map((i) => `${i.what} (${i.name})`))].join("; ")}`);
       // camera audit (blender/shot.py + camkit.py, the Blender camcheck): errors block a paid clip like a frozen guide
-      const ca = path.join(fdir, "camera_audit.json"), camIssues = fs.existsSync(ca) ? readJson(ca) : [];
+      // camera_audit.json = { checks: {code: {errors, warnings}}, issues: [...] } (an older render wrote the bare list)
+      const ca = path.join(fdir, "camera_audit.json"), caj = fs.existsSync(ca) ? readJson(ca) : [], camIssues = Array.isArray(caj) ? caj : caj.issues ?? [];
       if (camIssues.length) console.log(`  CHÚ Ý ${g.id}: máy quay ${camIssues.filter((x) => x.level === "error").length} lỗi, ${camIssues.filter((x) => x.level !== "error").length} cảnh báo (${[...new Set(camIssues.map((x) => `${x.code} ${x.who}`))].join("; ")})`);
       const castFile = path.join(fdir, "cast.json"), cast = fs.existsSync(castFile) ? readJson(castFile) : [];
-      writeJson(path.join(c.dir, "guide", `${g.id}.json`), { key: segmentKey(c.tl, g), set: setVersion(g.scene), cast, exposure, framing: framingIssues.length, camErrors: camIssues.filter((x) => x.level === "error").length, camWarnings: camIssues.filter((x) => x.level !== "error").length, frozenSec: +frozen.toFixed(2), quality: q, look: String(args.look ?? (q === "final" ? "ink" : "none")), a: g.a, b: g.b, genSec: g.genSec, shots: g.shots, at: new Date().toISOString() });
+      writeJson(path.join(c.dir, "guide", `${g.id}.json`), { key: segmentKey(c.tl, g), pre: g.pre ?? 0, post: g.post ?? 0, set: setVersion(g.scene), cast, exposure, framing: framingIssues.length, camErrors: camIssues.filter((x) => x.level === "error").length, camWarnings: camIssues.filter((x) => x.level !== "error").length, frozenSec: +frozen.toFixed(2), quality: q, look: String(args.look ?? (q === "final" ? "ink" : "none")), a: g.a, b: g.b, genSec: g.genSec, shots: g.shots, at: new Date().toISOString() });
     }
     console.log(`${g.id}: ${args.frames ? `khung ${args.frames}` : rel(out)} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
   }
@@ -230,7 +261,7 @@ const approve = () => {
 const assemble = async () => {
   const c = ctx(), segs = loadSegments(c), q = String(args.quality ?? "preview"), final = q === "final";
   const fresh = planSegments(c.tl);
-  if (JSON.stringify(fresh.map((g) => [g.a, g.b, g.shots])) !== JSON.stringify(segs.map((g) => [g.a, g.b, g.shots]))) throw new ConfigError(`segments.json cũ hơn timeline: chạy film.mjs segments rồi guide lại các đoạn đổi`);
+  if (JSON.stringify(fresh.map((g) => [g.a, g.b, g.shots, g.pre ?? 0, g.post ?? 0])) !== JSON.stringify(segs.map((g) => [g.a, g.b, g.shots, g.pre ?? 0, g.post ?? 0]))) throw new ConfigError(`segments.json cũ hơn timeline: chạy film.mjs segments rồi guide lại các đoạn đổi`);
   const stale = [];
   const pics = picturesFor(segs, (g) => {
     const key = segmentKey(c.tl, g), m = { ai: sidecar(c, "ai", g.id), guide: sidecar(c, "guide", g.id) };
@@ -238,7 +269,8 @@ const assemble = async () => {
     const pick1 = chooseClip(g, key, m, final);
     if (pick1) {
       const sec = probeSec(path.join(c.dir, pick1.src));
-      if (sec + 1 / c.tl.fps < g.sec) throw new ConfigError(`${pick1.src} chỉ dài ${sec.toFixed(2)}s, đoạn ${g.id} cần ${g.sec}s`);
+      const need = ((g.pre ?? 0) + (g.b - g.a) + (g.post ?? 0)) / c.tl.fps;   // story + dissolve handles
+      if (sec + 1 / c.tl.fps < need) throw new ConfigError(`${pick1.src} chỉ dài ${sec.toFixed(2)}s, đoạn ${g.id} cần ${need.toFixed(2)}s (gồm phần dư dissolve)`);
       const madeWith = pick1.kind === "ai" ? m.ai.guide?.set : m.guide?.set;
       if (madeWith && madeWith !== setVersion(g.scene)) console.log(`Chú ý: bối cảnh ${g.scene} đã đổi sau khi làm ${pick1.src}; xem lại đoạn ${g.id}`);
     }
@@ -267,7 +299,8 @@ const assemble = async () => {
 };
 
 try {
-  if (cmd === "segments") segments();
+  if (cmd === "check") check();
+  else if (cmd === "segments") segments();
   else if (cmd === "guide") await guide();
   else if (cmd === "ai") ai();
   else if (cmd === "approve") approve();
