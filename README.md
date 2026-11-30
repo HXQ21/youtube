@@ -14,7 +14,7 @@ Mỗi tập có hai bản dùng chung nghiên cứu và asset:
 
 | | Short | Long |
 |---|---|---|
-| Thời lượng mục tiêu | 75 giây (60-90) | 600 giây (480-720, đủ điều kiện đặt quảng cáo giữa video) |
+| Thời lượng mục tiêu | 59 giây (cho phép 45-90) | 600 giây (480-720, đủ điều kiện đặt quảng cáo giữa video) |
 | Khung hình mặc định | 9:16, 1080x1920 | 16:9, 1920x1080 |
 | fps | 30 | 30 |
 

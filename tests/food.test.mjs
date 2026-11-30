@@ -21,8 +21,15 @@ const edit = (rel, fn) => { const f = path.join(epDir, "croissant", rel), j = JS
 const restore = (rel) => fs.copyFileSync(path.join(FIX, rel), path.join(epDir, "croissant", rel));
 
 // ------------------------------------------------------------ presets and overrides
-test("presets: short is 75 s vertical, long is 600 s (480-720) horizontal, both 30 fps; Shorts carry captions", () => {
-  assert.deepEqual(cfg.resolveRender("short"), { format: "short", targetDurationSec: 75, minDurationSec: 60, maxDurationSec: 90, aspectRatio: "9:16", width: 1080, height: 1920, fps: 30, captions: true, labels: false });
+test("presets: short is 59 s (45-90) vertical, long is 600 s (480-720) horizontal, both 30 fps; Shorts carry captions", () => {
+  assert.deepEqual(cfg.resolveRender("short"), { format: "short", targetDurationSec: 59, minDurationSec: 45, maxDurationSec: 90, aspectRatio: "9:16", width: 1080, height: 1920, fps: 30, captions: true, labels: false });
+  // a Short may run 45-90 s (user, 2026-11-30): a target inside that window keeps it; outside it, 80-120 % of the target
+  const win = (L) => { const r = cfg.resolveRender("short", L); return [r.targetDurationSec, r.minDurationSec, r.maxDurationSec]; };
+  assert.deepEqual(win({ targetDurationSec: 60 }), [60, 45, 90]);
+  assert.deepEqual(win({ targetDurationSec: 45 }), [45, 45, 90]);
+  assert.deepEqual(win({ targetDurationSec: 30 }), [30, 24, 36]);
+  assert.deepEqual(win({ targetDurationSec: 120 }), [120, 96, 144]);
+  assert.deepEqual(win({ targetDurationSec: 11, minDurationSec: 10, maxDurationSec: 12 }), [11, 10, 12]);
   const l = cfg.resolveRender("long");
   assert.equal(l.targetDurationSec, 600); assert.equal(l.minDurationSec, 480); assert.equal(l.maxDurationSec, 720); assert.equal(`${l.width}x${l.height}`, "1920x1080");
 });

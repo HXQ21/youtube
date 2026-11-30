@@ -11,7 +11,7 @@ export const EPISODES = process.env.FOOD_EPISODES_DIR ? path.resolve(process.env
 
 // ---------------------------------------------------------------- presets
 export const PRESETS = {
-  short: { format: "short", targetDurationSec: 75, minDurationSec: 60, maxDurationSec: 90, aspectRatio: "9:16", width: 1080, height: 1920, fps: 30, captions: true, labels: false },   // captions on for Shorts (1-3 word chunks), decided 2026-11-24
+  short: { format: "short", targetDurationSec: 59, minDurationSec: 45, maxDurationSec: 90, aspectRatio: "9:16", width: 1080, height: 1920, fps: 30, captions: true, labels: false },   // captions on for Shorts (1-3 word chunks), decided 2026-11-24; target 59 s, window 45-90 s (user, 2026-11-30)
   long: { format: "long", targetDurationSec: 600, minDurationSec: 480, maxDurationSec: 720, aspectRatio: "16:9", width: 1920, height: 1080, fps: 30, captions: false, labels: false },
 };
 /** render scale per quality; final = composition size, hq = 1440x2560 / 2560x1440 for the default presets */
@@ -57,9 +57,11 @@ const applyLayer = (cur, layer, name) => {
     const t = Number(L.targetDurationSec);
     if (!(t > 0)) throw new ConfigError(`${name}: thời lượng phải là số giây dương, nhận được "${L.targetDurationSec}"`);
     o.targetDurationSec = t;
-    // a new target without an explicit window keeps the preset's relative window (short 60-90 of 75, long 480-720 of 600)
-    if (!("minDurationSec" in L)) o.minDurationSec = Math.round(t * 0.8);
-    if (!("maxDurationSec" in L)) o.maxDurationSec = Math.round(t * 1.2);
+    // a new target without an explicit window: inside the current window (short 45-90 s) that window stays (user,
+    // 2026-11-30: a Short may run anywhere from 45 to 90 s); outside it, 80-120 % of the new target
+    const inside = t >= cur.minDurationSec && t <= cur.maxDurationSec;
+    if (!("minDurationSec" in L)) o.minDurationSec = inside ? cur.minDurationSec : Math.round(t * 0.8);
+    if (!("maxDurationSec" in L)) o.maxDurationSec = inside ? cur.maxDurationSec : Math.round(t * 1.2);
   }
   for (const k of ["minDurationSec", "maxDurationSec", "fps", "captions", "labels"]) if (k in L) o[k] = L[k];
   return o;
