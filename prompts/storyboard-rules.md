@@ -26,3 +26,25 @@
 
 6. ĐỊNH DẠNG GHI CHÚ BẮT BUỘC CHO MỖI SHOT (trường `note` 6 mục):
    `mục_đích_cắt: ...; người: ... (hoặc không); món: ... (trạng thái đầu -> cuối); máy: ... (static/push); sáng: ... (hướng đèn chính + vùng tối); tiếng: ... (SFX + khung tiếp xúc)`
+
+## Chuyển cảnh và bay máy (đặc tả v2 V04 + bổ sung v2.1, 2026-11-29)
+
+Chọn cách nối hai shot:
+
+| Cách nối | Khi nào dùng | Ví dụ |
+|---|---|---|
+| `cut` | Đổi sang bối cảnh khác, hoặc cần lực va chạm khớp với tiếng nổ / câu chốt. | `q01 → q02`: bột chạm chảo "XÈOOO!" |
+| `glide` (`glideSec` 0,4–0,8 s) | Hai chủ thể ở **cùng một không gian 3D**: máy bay tiếp từ chỗ shot trước dừng, không cắt. | `q03` mặt chảo → `q04` mặt đầu bếp |
+| `dissolve` | Chuyển thời gian, hồi tưởng, chuyển chương êm. | |
+
+- **Ưu tiên chuỗi bay liền mạch:** trong cùng một phòng, xâu 2–4 góc máy bằng `glide` thay vì cắt vụn từng shot 2–3 s. Ví dụ: toàn cảnh bếp → `orbit` vòng cung hạ thấp vào mặt chảo → `orbit` + nâng máy từ chảo lên cận mặt đầu bếp, hoặc vòng ra sau vai (OTS) nhìn xuống chảo. Cả chuỗi `glide` cùng bối cảnh là **một đoạn Blender** (`film.mjs segments` in "lướt máy liền mạch").
+- **`glide` sang bối cảnh khác** không bay được: tự thành `cut` và có cảnh báo.
+- **`orbit: {"target": "MARK-cook", "dir": "auto"}`**: máy bay vòng cung quanh chủ thể theo toạ độ trụ (bán kính, góc, độ cao cùng đổi → vừa vòng vừa tiến/lùi, vừa nâng/hạ). Dùng được trên đường máy của shot (`camera.from → camera.to`) và trên cú `glide` vào shot đó.
+- **`camera.via`:** tên một CAM để đường bay uốn qua (Bézier), tránh xuyên bàn hoặc bếp.
+- **`camera.glide: [u0, u1]`:** giữ máy → lướt → đáp ngay trong một shot.
+- **Giới hạn kiểm toán:**
+  - Trên khung lướt, máy được quay tới 15°/khung, và tốc độ quay đổi tối đa 8°/khung² (`CAM_JUMP`).
+  - Đường cong `glide` có tốc độ đỉnh gấp khoảng 5 lần trung bình: một cú quay 90–110° cần khoảng 40 khung. Nên chia làm hai: cuối shot trước bay một nửa (`camera.glide`), cú `glide` vào shot sau bay nốt.
+  - Thẻ 2D phẳng (không phải đầu Z-billboard) vẫn không được lệch quá ±40° so với máy.
+- **`noFit: true`:** cho cận macro đã đóng khung chặt có chủ đích (chảo khoảng 70 % khung). `shot.py` không bao giờ lùi máy shot này.
+- **Motion blur:** chỉ bật trên khung đang lướt (shutter 0,25); khung đứng và khung đáp là 0 để nét mực sắc.

@@ -4,7 +4,9 @@
              makes the food smaller. Each shot must show its subject clearly instead.
   - food:    share of shots that show the dish              target ~70 %
   - still:   share of 0.5 s steps that are nearly frozen    target <= 3 %   (delta < 3 on a 0-255 scale, as in the study)
-  - motion:  median delta between 0.5 s steps               target >= 16
+  - motion:  median delta between 0.5 s steps               target >= 16; >= 8 when more than half of the time
+             outside static / hold shots is "process" shots (spec v2 V05: food handling under the T07 3 % push is calm by
+             design; the threshold still catches a dead frame)
   - speech:  words per second of narration                  Short 2.8-3.0, Long 2.4-2.6
 People and food come from the storyboard notes: the 6-part note format of prompts/storyboard-rules.md
 "mục_đích_cắt: ...; người: ...; món: ...; máy: ...; sáng: ...; tiếng: ..." (the older 5-part form without mục_đích_cắt
@@ -70,6 +72,23 @@ def held_spans(tl):
     return out
 
 
+MOTION_TARGET, MOTION_PROCESS_TARGET, PROCESS_SHARE = 16.0, 8.0, 0.5
+
+
+def motion_target(tl):
+    """(target, share of the non-held time in "process" shots): the process target when that share passes PROCESS_SHARE"""
+    fps, held = tl["fps"], held_spans(tl)
+    proc = tot = 0.0
+    for s in tl["shots"]:
+        a, b = s["a"] / fps, s["b"] / fps
+        free = (b - a) - sum(max(0.0, min(b, hb) - max(a, ha)) for ha, hb in held)
+        tot += free
+        if s.get("pace") == "process":
+            proc += free
+    share = proc / tot if tot > 0 else 0.0
+    return (MOTION_PROCESS_TARGET if share > PROCESS_SHARE else MOTION_TARGET), share
+
+
 def motion(video):
     """mean absolute difference between frames 0.5 s apart (gray, 180x320), on a 0-255 scale"""
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", video, "-vf", "fps=2,scale=180:320,format=gray", "-f", "rawvideo", "-"]
@@ -101,11 +120,13 @@ def main():
     dm = d[keep] if d is not None and keep.any() else None
     still = float((dm < 3).mean()) if dm is not None else None
     med = float(np.median(dm)) if dm is not None else None
+    mt, pshare = motion_target(tl)
     checks = [
         ("Shot có người hoặc tay", f"{people * 100:.0f} %", "60–70 % (tham khảo)", None),
         ("Shot có món ăn", f"{food * 100:.0f} %", "khoảng 70 %", 0.6 <= food),
         ("Bước 0,5 s đứng yên (ngoài shot static/hold)", "-" if still is None else f"{still * 100:.1f} %", "≤ 3 %", None if still is None else still <= 0.03),
-        ("Chuyển động (trung vị Δ, ngoài shot static/hold)", "-" if med is None else f"{med:.1f}", "≥ 16", None if med is None else med >= 16),
+        ("Chuyển động (trung vị Δ, ngoài shot static/hold)", "-" if med is None else f"{med:.1f}",
+         f"≥ {mt:g}" + (f" (shot process {pshare * 100:.0f} % thời lượng)" if mt == MOTION_PROCESS_TARGET else ""), None if med is None else med >= mt),
         ("Đứng yên có chủ đích (static/hold)", f"{held_sec:.1f} s / {tl.get('durationSec', 0):.1f} s", "đạo diễn tự cân", None),
         ("Tốc độ lời", "-" if wps is None else f"{wps:.2f} từ/s", f"{lo}–{hi} từ/s", None if wps is None else lo - 0.05 <= wps <= hi + 0.05),
     ]

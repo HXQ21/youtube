@@ -19,7 +19,7 @@
      "name": "fire",
      "at": {
       "segment": "t01",
-      "offsetSec": -0.13
+      "offsetSec": 0.0
      },
      "gainDb": -5,
      "durSec": 11.6
@@ -29,10 +29,18 @@
      "name": "oil_heat",
      "at": {
       "segment": "t01",
-      "offsetSec": -0.13
+      "offsetSec": 0.0
      },
      "gainDb": -7,
      "durSec": 1.9
+    },
+    {
+     "type": "action",
+     "name": "lift",
+     "at": {
+      "segment": "t01",
+      "offsetSec": 0.7
+     }
     }
    ],
    "note": "mục_đích_cắt: mở giữa hành động: muôi bột lấy đà trên chảo nóng; người: đầu bếp tay trái giữ cán chảo, tay phải nhấc muôi đồng; món: bột vàng nghệ đầy muôi -> chớm tràn vành muôi; chảo gang bốc khói mỏng; máy: 3/4 trung cảnh, fov 52, thấp -5°, push 0.03, side 0; sáng: nắng chiều xiên qua cửa sổ trái + lửa bếp cam dưới chảo; tường bếp tối; tiếng: lửa rì rầm + dầu lách tách từ f0"
@@ -66,7 +74,8 @@
      }
     ]
    },
-   "note": "mục_đích_cắt: cắt trên hành động: va chạm nhiệt ở góc cận; người: không có (tay ngoài khung, mũi muôi ở góc trên phải); món: dòng bột chạm chảo -> loang kín đáy -> lỗ bọt li ti, viền ren; máy: cận nghiêng 35°, fov 35, static; sáng: rim sau chảo, lửa cam mép dưới; tiếng: XÈO đúng khung chạm + khoảng thở 0.35 s"
+   "note": "mục_đích_cắt: cắt trên hành động: va chạm nhiệt ở góc cận; người: không có (tay ngoài khung, mũi muôi ở góc trên phải); món: dòng bột chạm chảo -> loang kín đáy -> lỗ bọt li ti, viền ren; máy: cận nghiêng 35°, fov 35, static; sáng: rim sau chảo, lửa cam mép dưới; tiếng: XÈO đúng khung chạm + khoảng thở 0.35 s",
+   "noFit": true
   },
   {
    "id": "q03",
@@ -75,7 +84,15 @@
     "segment": "t03",
     "word": "so"
    },
-   "camera": "pan_top",
+   "camera": {
+    "from": "pan_top",
+    "to": "pan_rise",
+    "ease": "glide",
+    "glide": [
+     0.6,
+     1.0
+    ]
+   },
    "pace": "process",
    "focus": "FOOD-batter",
    "contact": {
@@ -88,7 +105,12 @@
      }
     ]
    },
-   "note": "mục_đích_cắt: lộ thông tin mới: góc trên thấy xoay chảo + thả nhân; người: hai tay: trái lắc cán chảo, phải thả tôm (đầu ngoài khung); món: mép bột tráng thành chảo -> vàng nâu giòn ren; tôm đỏ lún vào bột; máy: cận từ trên 65°, fov 42, push 0.04, side 0; sáng: nắng trái, dầu bóng; tiếng: tiếng xèo dịu; sizzle_drop đúng khung tôm chạm"
+   "note": "mục_đích_cắt: lộ thông tin mới: góc trên thấy xoay chảo + thả nhân; người: hai tay: trái lắc cán chảo, phải thả tôm (đầu ngoài khung); món: mép bột tráng thành chảo -> vàng nâu giòn ren; tôm đỏ lún vào bột; máy: cận từ trên 65°, fov 42, push 0.04, side 0; sáng: nắng trái, dầu bóng; tiếng: tiếng xèo dịu; sizzle_drop đúng khung tôm chạm",
+   "orbit": {
+    "target": "MARK-cook",
+    "dir": "auto"
+   },
+   "noFit": true
   },
   {
    "id": "q04",
@@ -101,7 +123,7 @@
    "pace": "story",
    "focus": "CAST-cook",
    "params": {
-    "react": 0.43
+    "react": 0.95
    },
    "contact": {
     "afterSec": 1.5,
@@ -113,7 +135,13 @@
      }
     ]
    },
-   "note": "mục_đích_cắt: phản ứng cảm xúc sau hành động + câu hỏi treo; người: cận mặt-ngực đầu bếp; món: hơi trắng bay mép dưới khung; vung gỗ đậy xuống; máy: cận 3/4, fov 45, push 0.03, hậu cảnh mờ f/4; sáng: lửa cam hắt cằm, lưỡi liềm phía ngược đèn; tiếng: lid_clack + xèo bị lọc 1800 Hz"
+   "note": "mục_đích_cắt: phản ứng cảm xúc sau hành động + câu hỏi treo; người: cận mặt-ngực đầu bếp; món: hơi trắng bay mép dưới khung; vung gỗ đậy xuống; máy: cận 3/4, fov 45, push 0.03, hậu cảnh mờ f/4; sáng: lửa cam hắt cằm, lưỡi liềm phía ngược đèn; tiếng: lid_clack + xèo bị lọc 1800 Hz",
+   "transition": "glide",
+   "glideSec": 0.8,
+   "orbit": {
+    "target": "MARK-cook",
+    "dir": "auto"
+   }
   }
  ]
 }

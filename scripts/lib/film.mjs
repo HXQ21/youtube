@@ -37,14 +37,18 @@ export const planSegments = (tl, { mode = "blender", maxSec, minSec } = {}) => {
   const ai = mode === "ai";
   maxSec ??= ai ? AI_MAX_SEC : BLENDER_MAX_SEC;
   minSec ??= ai ? AI_MIN_SEC : 0;
-  const fps = tl.fps, maxF = maxSec * fps, out = [];
+  const fps = tl.fps, maxF = maxSec * fps, out = [], notes = [];
   const total = tl.totalFrames ?? Math.max(0, ...tl.shots.map((s) => s.b));
   let cur = null;
   const close = () => { if (cur) { out.push(cur); cur = null; } };
   tl.shots.forEach((s, i) => {
     const len = s.b - s.a, key = storyKey(s), dissolveIn = i > 0 && s.transition === "dissolve";
+    // (spec v2 V04 / v2.1 2.2.1) a chain of shots joined by "glide" inside one 3D set stays ONE segment: the camera flies
+    // on without a cut, so the whole chain is one Blender render. A glide into another set cannot fly: it becomes a cut.
+    const glideIn = i > 0 && s.transition === "glide";
     if (ai && len > maxF) throw new ConfigError(`Shot ${s.id} dài ${(len / fps).toFixed(1)}s, vượt ${maxSec}s của một clip Seedance: tách shot này trong storyboard`);
-    if (cur && (cur.key !== key || s.b - cur.a > maxF || dissolveIn)) close();
+    if (glideIn && cur && cur.key !== key) notes.push(`shot ${s.id}: "glide" sang bối cảnh khác không bay máy được, dùng "cut"`);
+    if (cur && (cur.key !== key || (!(glideIn && cur.key === key) && s.b - cur.a > maxF) || dissolveIn)) close();
     if (!cur) cur = { key, scene: s.scene, a: s.a, b: s.b, shots: [s.id], dissolveIn };
     else { cur.b = s.b; cur.shots.push(s.id); }
   });
@@ -53,7 +57,8 @@ export const planSegments = (tl, { mode = "blender", maxSec, minSec } = {}) => {
     const sec = (g.b - g.a) / fps, next = out[i + 1];
     const pre = g.dissolveIn ? Math.min(DISSOLVE_HALF, g.a) : 0, post = next?.dissolveIn ? Math.min(DISSOLVE_HALF, total - g.b) : 0;
     const genSec = ai ? Math.min(maxSec, Math.max(minSec, Math.ceil(sec - 1e-6))) : +sec.toFixed(3);
-    return { id: `s${String(i + 1).padStart(2, "0")}`, scene: g.scene, a: g.a, b: g.b, sec: +sec.toFixed(3), genSec, shots: g.shots, pre, post };
+    return { id: `s${String(i + 1).padStart(2, "0")}`, scene: g.scene, a: g.a, b: g.b, sec: +sec.toFixed(3), genSec, shots: g.shots, pre, post,
+      ...(notes.length && i === 0 ? { notes } : {}) };
   });
 };
 
@@ -61,7 +66,13 @@ export const planSegments = (tl, { mode = "blender", maxSec, minSec } = {}) => {
  *  frames relative to the segment start. Moving an emphasis word inside the segment changes it; edits elsewhere in
  *  the film do not, so approved clips of untouched segments stay valid. */
 export const segmentKey = (tl, g) => {
-  const shots = tl.shots.filter((s) => g.shots.includes(s.id)).map((s) => [s.id, s.scene, s.a - g.a, s.b - g.a, s.camera, s.params ?? {}, !!s.legend, s.light ?? null]);
+  // (spec v2 V04 / v2.1) a glide, a noFit macro or an orbit path change the picture: they join the key, but only when
+  // used, so the clips of every older segment keep their keys
+  const shots = tl.shots.filter((s) => g.shots.includes(s.id)).map((s) => {
+    const row = [s.id, s.scene, s.a - g.a, s.b - g.a, s.camera, s.params ?? {}, !!s.legend, s.light ?? null];
+    if (s.transition === "glide" || s.noFit || s.orbitPath) row.push({ transition: s.transition, glideSec: s.glideSec ?? null, noFit: !!s.noFit, orbit: s.orbitPath ?? null });
+    return row;
+  });
   const events = (tl.events ?? []).filter((e) => e.frame >= g.a && e.frame < g.b).map((e) => [e.type, e.name ?? null, e.frame - g.a]);
   // dissolve handles change what the file holds (extra frames at its ends); a segment without handles keeps its old key
   const handles = g.pre || g.post ? { pre: g.pre ?? 0, post: g.post ?? 0 } : {};

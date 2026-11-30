@@ -452,11 +452,84 @@ test("golden scene fixture: storyboard valid, q02 static with the sizzle on its 
   assert.equal(q2.static, true); assert.equal(q2.contact.afterSec, 0);
   assert.deepEqual(q2.contact.sfx.map((x) => x.sound), ["sizzle_hit", "sizzle_loop"]);
   assert.equal(q2.contact.sfx[1].lowpassHz, 1800);
-  for (const id of ["q01", "q03", "q04"]) assert.deepEqual(A.shots.find((s) => s.id === id), B.shots.find((s) => s.id === id), id);
+  // (spec v2.1) B also flies q03 -> q04 round the cook (camera, orbit, glide, a later reaction); A keeps the v1 cuts
+  const strip = (s) => { const { camera, orbit, transition, glideSec, params, noFit, ...rest } = s; return rest; };
+  assert.deepEqual(A.shots.find((s) => s.id === "q01"), B.shots.find((s) => s.id === "q01"));
+  for (const id of ["q03", "q04"]) assert.deepEqual(strip(A.shots.find((s) => s.id === id)), strip(B.shots.find((s) => s.id === id)), id);
   const a2 = A.shots.find((s) => s.id === "q02");
-  assert.equal(a2.static, false); assert.deepEqual(a2.params, { push: 0.08, side: 0.03 }); assert.deepEqual(a2.contact.sfx.map((x) => x.sound), ["steam"]);
+  assert.equal(a2.static, false); assert.equal(a2.noFit, false); assert.deepEqual(a2.params, { push: 0.08, side: 0.03 }); assert.deepEqual(a2.contact.sfx.map((x) => x.sound), ["steam"]);
   // the B voice keeps a breath of >= 0.35 s between the end of line 1 and "Sizzle."
   const w = read("short/voice/transcript.json").words, i = w.findIndex((x) => x.text === "Sizzle.");
   assert.ok(w[i].startSec - w[i - 1].endSec >= 0.35);
   assert.equal(read("episode.json").voice.voiceId, "hpp4J3VqNfWAUOO0d1Us");
+});
+
+test("camera glide (spec v2 V04 / v2.1): a glide chain in one set is ONE segment, a glide into another set is a cut, glide / noFit / orbit change the key, the schema guards them", async () => {
+  const film = await import("../scripts/lib/film.mjs");
+  const sh = (id, scene, a, b, extra = {}) => ({ id, scene, a, b, params: {}, ...extra });
+  // three shots of one set chained by glide stay together even past BLENDER_MAX_SEC; a glide into the street is a cut
+  const tl = { fps: 30, width: 1080, height: 1920, shots: [sh("a", "kitchen", 0, 900), sh("b", "kitchen", 900, 1500, { transition: "glide", glideSec: 0.45 }),
+    sh("c", "kitchen", 1500, 2100, { transition: "glide", glideSec: 0.6, orbitPath: { target: "MARK-cook", dir: "auto" } }), sh("d", "street", 2100, 2200, { transition: "glide" })] };
+  const s = film.planSegments(tl);
+  assert.deepEqual(s.map((g) => g.shots.join("")), ["abc", "d"]);
+  assert.ok(s[0].notes.some((n) => /shot d: "glide" sang bối cảnh khác/.test(n)));
+  // the same three shots with cuts split at 60 s as before
+  const cuts = film.planSegments({ ...tl, shots: tl.shots.map((x) => ({ ...x, transition: "cut" })) });
+  assert.deepEqual(cuts.map((g) => g.shots.join("")), ["ab", "c", "d"]);
+  // the key: a glide, a noFit macro or an orbit path join it; a plain shot keeps its old key (old clips stay valid)
+  const plain = { fps: 30, width: 1080, height: 1920, shots: [sh("p", "kitchen", 0, 60)] }, g0 = film.planSegments(plain)[0];
+  const k0 = film.segmentKey(plain, g0);
+  assert.equal(film.segmentKey({ ...plain, shots: [{ ...plain.shots[0], noFit: false, transition: "cut", orbitPath: null }] }, g0), k0);
+  assert.notEqual(film.segmentKey({ ...plain, shots: [{ ...plain.shots[0], noFit: true }] }, g0), k0);
+  const k1 = film.segmentKey(tl, s[0]), t2 = { ...tl, shots: tl.shots.map((x) => (x.id === "c" ? { ...x, orbitPath: { target: "MARK-cook", dir: "cw" } } : x)) };
+  assert.notEqual(film.segmentKey(t2, s[0]), k1);
+  // schema: glide / whip eases, via, glide window, orbit, glideSec range, noFit default false
+  const S = cfg.StoryboardSchema.shape.shots.element;
+  const ok = { id: "q9", scene: "kitchen_banhxeo", from: "t01", camera: { from: "a", to: "b", ease: "glide", via: "mid", glide: [0.2, 0.7] },
+    transition: "glide", glideSec: 0.45, orbit: { target: "MARK-cook", dir: "ccw", arcDeg: 120 } };
+  const r = S.safeParse(ok);
+  assert.ok(r.success, JSON.stringify(r.error?.issues));
+  assert.equal(r.data.noFit, false);
+  assert.ok(!S.safeParse({ ...ok, glideSec: 1.2 }).success);
+  assert.ok(!S.safeParse({ ...ok, camera: { from: "a", to: "b", ease: "bounce" } }).success);
+  assert.ok(!S.safeParse({ ...ok, orbit: { target: "x", dir: "left" } }).success);
+});
+
+test("golden scene v2 (spec v2.1): B glides q03 -> q04 round the cook with an orbit, q02 is a noFit macro; A keeps cuts and the fit", () => {
+  const read = (f) => JSON.parse(fs.readFileSync(`tests/fixtures/banhxeo-gold/${f}`, "utf8"));
+  const B = cfg.StoryboardSchema.parse(read("short/storyboard.json")), A = cfg.StoryboardSchema.parse(read("variants/storyboard-A.json"));
+  const b2 = B.shots.find((s) => s.id === "q02"), b4 = B.shots.find((s) => s.id === "q04");
+  assert.equal(b2.noFit, true);
+  assert.equal(b4.transition, "glide"); assert.ok(b4.glideSec >= 0.25 && b4.glideSec <= 0.8); assert.ok(b4.orbit && b4.orbit.target);
+  assert.equal(B.shots.find((s) => s.id === "q02").transition, "cut");                 // the sizzle keeps its hard cut
+  const a4 = A.shots.find((s) => s.id === "q04");
+  assert.equal(a4.transition, "cut"); assert.equal(a4.orbit, undefined); assert.equal(A.shots.find((s) => s.id === "q02").noFit, false);
+});
+
+test("mix fingerprint (spec v2 V07, E2): a gain changed in CATALOG.json or a new music file re-mixes; the report is read and written as UTF-8", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sfxcat-"));
+  fs.copyFileSync("public/assets/sfx/CATALOG.json", path.join(dir, "CATALOG.json"));
+  const tl = path.join(dir, "tl.json");
+  fs.writeFileSync(tl, JSON.stringify({ fingerprint: "x", events: [{ type: "sfx", name: "sizzle_hit", frame: 0, sec: 0 }], music: {}, sfxGainDb: 0, totalFrames: 30 }));
+  const py = process.platform === "win32" ? "python" : "python3";
+  const fp = () => spawnSync(py, ["-c", "import json,sys; sys.path.insert(0,'scripts/audio'); import mix; print(mix.fingerprint(json.load(open(sys.argv[1], encoding='utf-8')), '-'))", tl],
+    { encoding: "utf8", env: { ...process.env, FOOD_SFX_DIR: dir } }).stdout.trim();
+  const a = fp();
+  assert.match(a, /^[0-9a-f]{16}$/);
+  assert.equal(fp(), a);                                                       // unchanged inputs: same fingerprint
+  const cat = JSON.parse(fs.readFileSync(path.join(dir, "CATALOG.json"), "utf8"));
+  const k = Object.keys(cat.sounds ?? cat)[0];
+  (cat.sounds ?? cat)[k].gainDb = ((cat.sounds ?? cat)[k].gainDb ?? 0) + 3;
+  fs.writeFileSync(path.join(dir, "CATALOG.json"), JSON.stringify(cat, null, 1));
+  const b = fp();
+  assert.notEqual(b, a);                                                       // a catalog gain changed: re-mix
+  const music = path.join(dir, "bed.wav");
+  fs.writeFileSync(music, Buffer.alloc(64));
+  fs.writeFileSync(tl, JSON.stringify({ fingerprint: "x", events: [], music: { file: music }, sfxGainDb: 0, totalFrames: 30 }));
+  const c1 = fp();
+  fs.writeFileSync(music, Buffer.alloc(128));
+  assert.notEqual(fp(), c1);                                                   // the music file changed: re-mix
+  const src = fs.readFileSync("scripts/audio/mix.py", "utf8");
+  assert.ok(!/open\(rep_path\)/.test(src) && /open\(rep_path, "w", encoding="utf-8"\)/.test(src));
+  fs.rmSync(dir, { recursive: true, force: true });
 });

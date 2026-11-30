@@ -15,7 +15,28 @@ Technical numbers only: picture quality and historical accuracy still need a hum
 import json, math, os, subprocess, sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace"); sys.stderr.reconfigure(encoding="utf-8", errors="replace")  # Windows pipes default to cp1252
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
+
+# labels on the contact sheets: a TrueType font with Vietnamese marks (spec v2 V05, F1: PIL's default bitmap font turned
+# "giữ muôi" into "gi? mu?i")
+FONTS = ["C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/segoeui.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/Library/Fonts/Arial Unicode.ttf"]
+
+
+def label_font(size=13):
+    for f in FONTS:
+        if os.path.exists(f):
+            return ImageFont.truetype(f, size)
+    return ImageFont.load_default()
+
+
+def held_from(shot, start):
+    """a freeze that starts at frame `start` is on purpose: a "static" shot, or a "hold" shot after its settle
+    (spec v2 V05: the same rule as pace.py held_spans and film.mjs check)"""
+    if shot.get("static"):
+        return True
+    h = shot.get("hold")
+    return bool(h) and start >= shot["a"] + int(h.get("settleFrames", 0))
 
 # integrated loudness target of the muxed video: the same -14 LUFS as scripts/audio/mix.py TARGET_LUFS (Shorts,
 # decided 2026-11-24). +-1.5 LU leaves room for the AAC encode, which lands a -14.0 WAV mix near -13.2.
@@ -71,20 +92,20 @@ def main():
         if prev is not None and d < 0.02 and n != shots[si]["a"]:
             run += 1; ps["frozenMax"] = max(ps["frozenMax"], run)
         else:
-            if run >= fps and not shots[si]["static"]: frozen_runs.append({"endFrame": n, "frames": run, "shot": ps["id"]})
+            if run >= fps and not held_from(shots[si], n - run): frozen_runs.append({"endFrame": n, "frames": run, "shot": ps["id"]})
             run = 0
         ps["mean"] += m; ps["motion"] += d; ps["n"] += 1
         if n >= total - 3 * fps: last3["n"] += 1; last3["mean"] += m; last3["motion"] += d
         prev = f; n += 1
     proc.wait()
-    if run >= fps and not shots[si]["static"]: frozen_runs.append({"endFrame": n, "frames": run, "shot": per_shot[si]["id"]})
+    if run >= fps and not held_from(shots[si], n - run): frozen_runs.append({"endFrame": n, "frames": run, "shot": per_shot[si]["id"]})
     if n != total: issues.append(f"Đọc được {n} frame, timeline có {total}")
     for ps in per_shot:
         if ps["n"]: ps["mean"] = round(ps["mean"] / ps["n"], 1); ps["motion"] = round(ps["motion"] / ps["n"], 3)
         else: issues.append(f"Shot {ps['id']} không có frame nào trong video")
     if black: issues.append(f"{len(black)} frame đen (đầu tiên: frame {black[0]})")
     if white: issues.append(f"{len(white)} frame trắng ngoài các chuyển cảnh đã khai báo (đầu tiên: frame {white[0]})")
-    for r in frozen_runs: issues.append(f"Đứng hình {r['frames']} frame ({r['frames'] / fps:.1f}s) ở shot {r['shot']}, kết thúc frame {r['endFrame']} (không khai báo static)")
+    for r in frozen_runs: issues.append(f"Đứng hình {r['frames']} frame ({r['frames'] / fps:.1f}s) ở shot {r['shot']}, kết thúc frame {r['endFrame']} (không khai báo static / hold)")
     for i in range(1, len(shots)):
         ps = per_shot[i]
         if shots[i]["scene"] != shots[i - 1]["scene"] and shots[i]["transition"] == "cut" and ps["cutDiff"] is not None and ps["cutDiff"] < 1.0:
@@ -121,11 +142,11 @@ def main():
     if vdur - 1.0 > 0: marks.append((vdur - 1.0, "end"))
     tw = 240; th = int(round(tw * H / W)); cols = 6 if W >= H else 8; per = cols * (4 if W >= H else 3); sheets = []
     for k in range(0, len(marks), per):
-        chunk = marks[k:k + per]; rows = math.ceil(len(chunk) / cols); sheet = Image.new("RGB", (cols * tw, rows * (th + 18)), "#1b1b1b"); dr = ImageDraw.Draw(sheet)
+        chunk = marks[k:k + per]; rows = math.ceil(len(chunk) / cols); sheet = Image.new("RGB", (cols * tw, rows * (th + 18)), "#1b1b1b"); dr = ImageDraw.Draw(sheet); fnt = label_font(13)
         for j, (t, lab) in enumerate(chunk):
             raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0, t):.3f}", "-i", video, "-frames:v", "1", "-vf", f"scale={tw}:{th}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
             if len(raw) == tw * th * 3: sheet.paste(Image.frombytes("RGB", (tw, th), raw), ((j % cols) * tw, (j // cols) * (th + 18)))
-            dr.text(((j % cols) * tw + 4, (j // cols) * (th + 18) + th + 3), str(lab), fill="#e8e8e8")
+            dr.text(((j % cols) * tw + 4, (j // cols) * (th + 18) + th + 1), str(lab), fill="#e8e8e8", font=fnt)
         p = os.path.join(out, f"sheet_{k // per + 1:02d}.jpg"); sheet.save(p, quality=88); sheets.append(os.path.basename(p))
 
     rep = {"video": os.path.basename(video), "format": tl["format"], "ok": not issues, "issues": issues, "notes": notes,

@@ -1,0 +1,54 @@
+{
+ "who": "chef",
+ "cases": {
+  "day_left": {
+   "key_side": -0.866,
+   "night": 0,
+   "skinPx": 275907,
+   "hairLumaLeft": 0.16,
+   "hairLumaRight": 0.159,
+   "inkLumaLeft": 0.11,
+   "inkLumaRight": 0.11,
+   "hatV": 0.953,
+   "faceV": 0.88,
+   "leftLuma": 0.787,
+   "rightLuma": 0.662,
+   "png": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2a/card\\card_day_left.png"
+  },
+  "day_right": {
+   "key_side": 0.866,
+   "night": 0,
+   "skinPx": 275895,
+   "hairLumaLeft": 0.159,
+   "hairLumaRight": 0.16,
+   "inkLumaLeft": 0.11,
+   "inkLumaRight": 0.11,
+   "hatV": 0.953,
+   "faceV": 0.88,
+   "leftLuma": 0.661,
+   "rightLuma": 0.788,
+   "png": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2a/card\\card_day_right.png"
+  },
+  "night": {
+   "key_side": -0.866,
+   "night": 1,
+   "skinPx": 274855,
+   "hairLumaLeft": 0.13,
+   "hairLumaRight": 0.13,
+   "inkLumaLeft": 0.091,
+   "inkLumaRight": 0.091,
+   "hatV": 0.799,
+   "faceV": 0.782,
+   "leftLuma": 0.76,
+   "rightLuma": 0.514,
+   "png": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2a/card\\card_night.png"
+  }
+ },
+ "crescent_right_when_key_left": true,
+ "crescent_left_when_key_right": true,
+ "night_face_clean": true,
+ "hair_not_silvered": true,
+ "ink_even": true,
+ "hat_white": true,
+ "pass": true
+}

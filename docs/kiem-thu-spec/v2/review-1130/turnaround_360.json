@@ -1,0 +1,96 @@
+{
+ "views": [
+  {
+   "deg": 0,
+   "view_yaw": 0.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": 0.072,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.016
+  },
+  {
+   "deg": 35,
+   "view_yaw": 35.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": null,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.016
+  },
+  {
+   "deg": 70,
+   "view_yaw": 70.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": null,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.016
+  },
+  {
+   "deg": 105,
+   "view_yaw": 105.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": null,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.016
+  },
+  {
+   "deg": 155,
+   "view_yaw": 155.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": null,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.016
+  }
+ ],
+ "never_thin": true,
+ "faces_lens": true,
+ "chin_shadow": true,
+ "feet_on_floor": true,
+ "grip": true,
+ "stills": [
+  "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\turn_000.png",
+  "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\turn_035.png",
+  "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\turn_070.png",
+  "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\turn_105.png",
+  "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\turn_155.png"
+ ],
+ "zooms": [
+  {
+   "name": "1 Đầu 2D + cổ + bóng cằm",
+   "path": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\zoom_src_0.png",
+   "crop": [
+    0.5365839666790433,
+    0.4586784839630127
+   ]
+  },
+  {
+   "name": "2 Thân áo: chỉ khâu + mép highlight",
+   "path": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\zoom_src_1.png",
+   "crop": [
+    0.0975136078066296,
+    0.3673843741416931
+   ]
+  },
+  {
+   "name": "3 Tay cầm muôi + khuỷu",
+   "path": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\zoom_src_2.png",
+   "crop": [
+    0.28137174910969204,
+    0.462215781211853
+   ]
+  },
+  {
+   "name": "4 Bàn chân chữ L chạm sàn",
+   "path": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/turn\\zoom_src_3.png",
+   "crop": [
+    0.21315879291958278,
+    0.45653605461120605
+   ]
+  }
+ ],
+ "pass": true
+}

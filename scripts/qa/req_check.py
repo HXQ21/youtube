@@ -16,6 +16,7 @@ from PIL import Image
 STILL_MM, STILL_DEG = 0.5, 0.02          # per frame: less than this is a camera standing still
 GRIP_M = 0.03                            # the hand within 3 cm of the tool = holding it (3D distance)
 GRIP_PX = 24                             # and on screen: the hand drawn within 24 px of the tool (full 1080 x 1920)
+HOLD_M = 0.005                           # a 3D cook's hand on its tool (RIG_CAST holds, spec v2 V05): within 5 mm
 REACT_MIN, REACT_X = 6.0, 2.0            # change in the food box after the contact (0-255), and x the change before it
 SPEC_LUMA, SPEC_OVER = 0.82, 0.20        # a specular pixel: bright, and well above the food's median
 SPEC_SHARE = (0.002, 0.30)               # share of the food box that shines: some, not all
@@ -98,6 +99,12 @@ def main():
         px = g.get("screenPxMax")
         row("D3", f"{g['cid']} tay {g['hand']} trùng cán {g['prop']} trên khung hình", f"lệch tối đa {px} px" if px is not None else "không đo được",
             f"<= {GRIP_PX} px (khung 1080x1920)", None if px is None else px <= GRIP_PX)
+    # D3a for the 3D cook (spec v2 V05, F1): a hand of a RIG_CAST character holds its tool through its IK target
+    # (rig_chef.attach_hand_to_prop), measured by blender/shot.py write_track as track["holds"]: every held frame within 5 mm
+    for h in track.get("holds", []):
+        row("D3", f"{h['cid']} tay {h['hand']} bám {h['grip']} (nhân vật 3D, {h['frames']} khung)",
+            f"cách tối đa {h['maxDist'] * 1000:.1f} mm, {h['over5mm']} khung quá 5 mm", "<= 5 mm, 0 khung quá 5 mm",
+            h["maxDist"] <= HOLD_M and h["over5mm"] == 0)
     # D3b / A3: the food changes right after the contact
     for s in shots:
         c = s.get("contact")

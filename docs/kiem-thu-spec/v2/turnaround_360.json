@@ -1,0 +1,96 @@
+{
+ "views": [
+  {
+   "deg": 0,
+   "view_yaw": 0.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": 0.1063,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.018
+  },
+  {
+   "deg": 35,
+   "view_yaw": 35.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": null,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.018
+  },
+  {
+   "deg": 70,
+   "view_yaw": 70.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": null,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.018
+  },
+  {
+   "deg": 105,
+   "view_yaw": 105.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": null,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.018
+  },
+  {
+   "deg": 155,
+   "view_yaw": 155.0,
+   "card_to_lens_deg": 0.0,
+   "card_width_vs_front": 1.0,
+   "chin_shadow_share": null,
+   "foot_lowest_z_mm": 2.04,
+   "hand_to_grip_mm": 0.018
+  }
+ ],
+ "never_thin": true,
+ "faces_lens": true,
+ "chin_shadow": true,
+ "feet_on_floor": true,
+ "grip": true,
+ "stills": [
+  "turn_000.png",
+  "turn_035.png",
+  "turn_070.png",
+  "turn_105.png",
+  "turn_155.png"
+ ],
+ "zooms": [
+  {
+   "name": "1 Đầu 2D + cổ + bóng cằm",
+   "path": "zoom_src_0.png",
+   "crop": [
+    0.5365839666790433,
+    0.4586784839630127
+   ]
+  },
+  {
+   "name": "2 Thân áo: chỉ khâu + mép highlight",
+   "path": "zoom_src_1.png",
+   "crop": [
+    0.0975136078066296,
+    0.3673843741416931
+   ]
+  },
+  {
+   "name": "3 Tay cầm muôi + khuỷu",
+   "path": "zoom_src_2.png",
+   "crop": [
+    0.2875509328312344,
+    0.46421265602111816
+   ]
+  },
+  {
+   "name": "4 Bàn chân chữ L chạm sàn",
+   "path": "zoom_src_3.png",
+   "crop": [
+    0.21315879291958278,
+    0.45653605461120605
+   ]
+  }
+ ],
+ "pass": true
+}

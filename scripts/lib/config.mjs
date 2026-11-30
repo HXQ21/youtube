@@ -134,7 +134,19 @@ export const SETTLE_FRAMES = 9;    // a "hold" camera eases in over 0.3 s at 30 
 export const HOLD_MIN_FRAMES = 24; // shortest still stretch worth asking for (0.8 s at 30 fps)
 const Shot = z.object({
   id, scene: id, from: id.optional(), at: At.optional(),
-  camera: z.union([z.string(), z.object({ from: z.string(), to: z.string(), ease: z.enum(["linear", "smooth", "smoother", "out"]).optional() }).strict()]).default("main"),
+  // camera: a CAM name, or a move between two CAMs. (spec v2 V04) ease "glide" (quintic) / "whip" (expo); via = a CAM the
+  // path bends through (quadratic Bezier round a table or stove); glide = [u0, u1] hold -> glide -> settle inside the shot
+  camera: z.union([z.string(), z.object({ from: z.string(), to: z.string(), ease: z.enum(["linear", "smooth", "smoother", "out", "glide", "whip"]).optional(),
+    via: z.string().min(1).optional(), glide: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional() }).strict()]).default("main"),
+  // (spec v2.1 2.2.2) orbit path: the camera flies round `target` (an object of the set, or [x, y, z]) on a cylinder,
+  // radius, angle and height interpolated (dolly + crane on the way): between the shot's two CAMs, and on the glide into
+  // this shot from the previous one. dir: "auto" (the short way), "cw" / "ccw" seen from above; arcDeg forces the sweep.
+  orbit: z.object({ target: z.union([z.string().min(1), z.tuple([z.number(), z.number(), z.number()])]), dir: z.enum(["auto", "cw", "ccw"]).default("auto"),
+    arcDeg: z.number().min(-360).max(360).nullable().optional() }).strict().optional(),
+  // (spec v2 V04) glideSec: length of a "glide" transition (0.25-0.8 s, default 0.45; <= 0.35 s flies as a whip).
+  // noFit: the camera is framed tight on purpose (a macro): blender/shot.py never dollies it back.
+  glideSec: z.number().min(0.25).max(0.8).optional(),
+  noFit: z.boolean().default(false),
   // the ONE thing the viewer must look at (focus_target): an object of the set (FOOD-*, SUBJ-*, ACT-*, CAST-<id>)
   focus: z.string().min(1).optional(),
   // "move" = the usual push / drift / path; "hold" = ease in for `settleFrames`, then a locked camera for the rest of the
@@ -146,7 +158,8 @@ const Shot = z.object({
   settleFrames: z.number().int().min(0).max(30).optional(),
   contact: Contact.optional(),
   params: z.record(z.string(), z.any()).default({}), light: z.string().optional(), legend: z.boolean().default(false), static: z.boolean().default(false),
-  transition: z.enum(["cut", "dip", "whip", "dissolve"]).default("cut"), claims: z.array(id).default([]), assets: z.array(id).default([]),
+  // glide (spec v2 V04): no cut, the camera flies on from the previous shot inside the same 3D set (same Blender segment)
+  transition: z.enum(["cut", "dip", "whip", "dissolve", "glide"]).default("cut"), claims: z.array(id).default([]), assets: z.array(id).default([]),
   pace: z.enum(["hook", "story", "process", "insert"]).optional(), // shot length class, see PACE in timeline.mjs
   label: z.object({ text: z.string().min(1), claim: id }).strict().optional(),
   events: z.array(z.object({ type: z.enum(["sfx", "action"]), name: z.string().min(1), at: At, gainDb: z.number().optional(), durSec: z.number().positive().optional(), file: z.string().min(1).optional(), ...SfxFilter }).strict()).default([]),
@@ -250,6 +263,10 @@ export const loadEpisode = (slug, format, cli = {}) => {
     if (sh.cameraBehavior !== "hold" && (sh.holdFrames !== undefined || sh.settleFrames !== undefined)) errors.push(`shot ${sh.id}: holdFrames/settleFrames chỉ dùng với cameraBehavior: "hold"`);
     if (sh.orbitDeg !== undefined && sh.cameraBehavior !== "orbit") errors.push(`shot ${sh.id}: orbitDeg chỉ dùng với cameraBehavior: "orbit"`);
     if (sh.cameraBehavior === "orbit" && !sh.focus) errors.push(`shot ${sh.id}: máy "orbit" cần focus (vật để quay quanh)`);
+    if (sh.orbit && sh.cameraBehavior === "orbit") errors.push(`shot ${sh.id}: chọn một trong hai: orbit (đường bay vòng cung) hoặc cameraBehavior: "orbit" (quay quanh focus theo orbitDeg)`);
+    if (sh.glideSec !== undefined && sh.transition !== "glide") errors.push(`shot ${sh.id}: glideSec chỉ dùng với transition: "glide"`);
+    if (sh.transition === "glide" && sh === storyboard.shots[0]) errors.push(`shot ${sh.id}: shot đầu phim không lướt máy từ shot trước được (transition: "glide")`);
+    if (typeof sh.camera === "object" && sh.camera.glide && sh.camera.glide[0] >= sh.camera.glide[1]) errors.push(`shot ${sh.id}: camera.glide cần [u0, u1] với u0 < u1`);
     if (sh.cameraBehavior === "hold" && sh.static) errors.push(`shot ${sh.id}: chọn một trong hai: static: true (máy đứng yên từ đầu) hoặc cameraBehavior: "hold" (đẩy vào rồi đứng yên)`);  }
   if ((storyboard.shots[0].from ?? storyboard.shots[0].at.segment) !== script.segments[0].id) errors.push(`shot đầu tiên phải bắt đầu ở đoạn lời đầu tiên (${script.segments[0].id})`);
   if (format === "long" && storyboard.chapters.length < 3) warnings.push("Bản Long nên chia ít nhất 3 chương");

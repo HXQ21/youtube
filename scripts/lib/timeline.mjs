@@ -65,7 +65,9 @@ export const buildTimeline = (ep, tr, missingAssets = []) => {
     const hold = sh.cameraBehavior === "hold" ? { settleFrames: sh.settleFrames ?? SETTLE_FRAMES, holdFrames: sh.holdFrames ?? Math.max(HOLD_MIN_FRAMES, fps) } : null;
     return { id: sh.id, scene: sh.scene, a, b, startSec: +(a / fps).toFixed(3), chapter: script.segments.find((s) => s.id === seg).chapter, camera: sh.camera, params: sh.params,
       light: sh.light ?? null, legend: sh.legend, static: sh.static, transition: sh.transition, claims: sh.claims, assets: sh.assets, label: sh.label ?? null, pace: sh.pace ?? null, note: sh.note ?? null, ai: sh.ai ?? null, seed: parseInt(sha(sh.id).slice(0, 6), 16),
-      focus: sh.focus ?? null, cameraBehavior: sh.cameraBehavior, hold, orbit: sh.cameraBehavior === "orbit" ? { deg: sh.orbitDeg ?? 20 } : null, contact };
+      focus: sh.focus ?? null, cameraBehavior: sh.cameraBehavior, hold, orbit: sh.cameraBehavior === "orbit" ? { deg: sh.orbitDeg ?? 20 } : null, contact,
+      // spec v2 V04 / v2.1: the glide into this shot, a macro never dollied back, the orbit path (blender/shot.py)
+      glideSec: sh.transition === "glide" ? (sh.glideSec ?? 0.45) : null, noFit: !!sh.noFit, orbitPath: sh.orbit ?? null };
   });
   const events = [];
   for (const sh of storyboard.shots) for (const ev of sh.events) {

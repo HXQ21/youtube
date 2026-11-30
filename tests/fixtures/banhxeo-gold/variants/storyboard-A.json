@@ -19,7 +19,7 @@
      "name": "fire",
      "at": {
       "segment": "t01",
-      "offsetSec": -0.13
+      "offsetSec": 0.0
      },
      "gainDb": -5,
      "durSec": 11.6
@@ -29,10 +29,18 @@
      "name": "oil_heat",
      "at": {
       "segment": "t01",
-      "offsetSec": -0.13
+      "offsetSec": 0.0
      },
      "gainDb": -7,
      "durSec": 1.9
+    },
+    {
+     "type": "action",
+     "name": "lift",
+     "at": {
+      "segment": "t01",
+      "offsetSec": 0.7
+     }
     }
    ],
    "note": "mục_đích_cắt: mở giữa hành động: muôi bột lấy đà trên chảo nóng; người: đầu bếp tay trái giữ cán chảo, tay phải nhấc muôi đồng; món: bột vàng nghệ đầy muôi -> chớm tràn vành muôi; chảo gang bốc khói mỏng; máy: 3/4 trung cảnh, fov 52, thấp -5°, push 0.03, side 0; sáng: nắng chiều xiên qua cửa sổ trái + lửa bếp cam dưới chảo; tường bếp tối; tiếng: lửa rì rầm + dầu lách tách từ f0"

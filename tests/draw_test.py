@@ -3,11 +3,15 @@
   L3  brand cards: walk / wave do not make new card keys (they are not drawn), so no identical PNGs are baked
   T08 neutral -> grin for the chef at u = 0, 0.2, 0.4, 0.7, 1: brows first, eyes change inside a blink, then the
       mouth and a head bounce; u = 0 / 1 are the plain expressions; blends; 10 frames of distinct drawings
+  V02 (spec v2, 2026-11-29) the production roundrick cast: round white head with NO ears / nose / blush, ink #2b2524
+      everywhere (no toon purple left), the face layer holds only ink features, the same 10-frame change works, the
+      worker wears blue + brick red, the chef moss + dark red; people.STYLE is roundrick by default
+These brand tests set people.STYLE = "brand" while they run (brand stays the regression reference).
 """
 import json, os, sys, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "blender", "draw"))
-import brand, people
+import brand, people, roundrick
 from pen import Pen, INK as TOON_INK
 
 
@@ -43,6 +47,12 @@ def spy(expr, who="chef", v=0, **kw):
 
 
 class Drawing(unittest.TestCase):
+    def setUp(self):
+        self._style, people.STYLE = people.STYLE, "brand"
+
+    def tearDown(self):
+        people.STYLE = self._style
+
     def test_L2_held_food_keeps_the_skin_hand(self):
         key, draw = people.pose_key("chef", 0, 50, {"hands": [(-0.2, 1.02), (0.42, 1.4)], "hold": "croissant"})
         prims = draw()
@@ -88,6 +98,56 @@ class Drawing(unittest.TestCase):
         for name in ("focused", "wink"):
             self.assertIn(name, brand.FACES); self.assertIn("brow_y", brand.FACE_SPEC[name])
         self.assertEqual(len(people.DRAW_VERSION), 10)                     # cards are cached per drawing-code version
+
+
+class Roundrick(unittest.TestCase):
+    def draw(self, who="chef", v=0, **kw):
+        p = Pen()
+        roundrick.draw_front(p, roundrick.outfit(who, v), **kw)
+        return p.prims
+
+    def test_V02_default_style_and_palette(self):
+        self.assertEqual(people.STYLE, "roundrick")
+        self.assertIs(people.style_of("chef"), roundrick)
+        chef, worker = roundrick.outfit("chef", 0), roundrick.outfit("worker", 0)
+        self.assertEqual((chef["shirt"], chef["apron"], chef["neck"]), ("#efe8da", "#546b45", "#b83c3c"))
+        self.assertEqual((worker["shirt"], worker["apron"]), ("#4d789e", "#c6483e"))
+        self.assertEqual(roundrick.outfit("cook_vn", 0)["apron"], "#3d4147")
+
+    def test_V02_round_head_no_ears_nose_blush_and_brand_ink(self):
+        prims = self.draw()
+        fills = [pr[2] for pr in prims if pr[0] == "fill"]
+        self.assertIn(roundrick.HEAD, fills)
+        for c in (brand.BLUSH, *brand.SKINS):                      # no blush, no skin-coloured ears or nose
+            self.assertNotIn(c, fills)
+        self.assertFalse([pr for pr in prims if pr[2] == TOON_INK], "an outline in the old toon purple")
+        self.assertTrue(any(pr[0] == "line" and pr[2] == roundrick.INK for pr in prims))
+
+    def test_V02_face_layer_is_only_ink_features(self):
+        prims = self.draw(layer="face", expr="smug")
+        self.assertTrue(prims)
+        self.assertFalse([pr for pr in prims if pr[0] == "fill" and pr[2] in (roundrick.HEAD, "#efe8da", "#546b45")])
+        cols = {pr[2] for pr in prims}
+        self.assertTrue(cols <= {roundrick.INK, roundrick.MOUTH, roundrick.TONGUE, "#ffffff", "#8ac6ea"}, cols)
+
+    def test_V02_expression_change_10_frames(self):
+        steps = [json.dumps(self.draw(layer="face", expr={"from": "focused", "to": "grin", "u": i / 9})) for i in range(10)]
+        self.assertEqual(len(set(steps)), 10)
+        self.assertEqual(steps[0], json.dumps(self.draw(layer="face", expr="focused")))
+        self.assertEqual(steps[-1], json.dumps(self.draw(layer="face", expr="grin")))
+        k = lambda e: people.pose_key("chef", 0, 50, {"expr": e, "blink": False, "layer": "face"})[0]
+        self.assertEqual(k({"from": "focused", "to": "grin", "u": 0.41}), k({"from": "focused", "to": "grin", "u": 0.44}))
+        for name in ("smug", "focused", "deadpan", "grin", "shock", "annoyed"):
+            self.assertIn(name, roundrick.FACES)
+
+    def test_V02_side_drawing_and_sway(self):
+        p = Pen()
+        roundrick.draw_side(p, roundrick.outfit("chef", 0), phase=0.25)
+        a = json.dumps(p.prims)
+        p2 = Pen()
+        roundrick.draw_side(p2, roundrick.outfit("chef", 0), phase=0.25, cloth_sway=1.0)
+        self.assertNotEqual(a, json.dumps(p2.prims))
+        self.assertFalse([pr for pr in p.prims if pr[2] == TOON_INK])
 
 
 if __name__ == "__main__":

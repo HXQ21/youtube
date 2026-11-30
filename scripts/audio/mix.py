@@ -28,7 +28,8 @@ from scipy import signal
 
 TARGET_LUFS = -14.0   # integrated loudness of the final mix (VISUAL_DENSITY.md section 6)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repo-tool/my-video
-SFX_DIR = os.path.join(ROOT, "public", "assets", "sfx")    # real CC0 recordings (T06); CATALOG.json describes them
+# real CC0 recordings (T06); CATALOG.json describes them. FOOD_SFX_DIR overrides it (tests use a copy of the folder)
+SFX_DIR = os.environ.get("FOOD_SFX_DIR") or os.path.join(ROOT, "public", "assets", "sfx")
 
 SR = 48000
 
@@ -279,18 +280,33 @@ def measure(path):
     txt = r.stderr; I = float(txt.rsplit("I:", 1)[1].split("LUFS")[0]); tp = float(txt.rsplit("Peak:", 1)[1].split("dBFS")[0])
     return I, tp
 
+def fingerprint(tl, voice_path):
+    """the mix's inputs in 16 hex digits: the timeline's own fingerprint, its sound events, music and gains, the voice
+    size, and the size + mtime of every recording used, of CATALOG.json (its gains and kinds) and of the music file
+    (spec v2 V07, E2: a gain changed in the catalog or a new music file used to reuse the old mix)"""
+    has_voice = voice_path != "-"
+    srcs = sfx_sources(tl)
+    used_files = sorted({f for f in srcs.values() if f} | {(e["file"] if os.path.isabs(e["file"]) else os.path.join(ROOT, e["file"])) for e in tl["events"] if e["type"] == "sfx" and e.get("file")})
+    mfile = (tl.get("music") or {}).get("file")
+    if mfile:
+        used_files.append(mfile if os.path.isabs(mfile) else os.path.join(ROOT, mfile))
+    used_files.append(os.path.join(SFX_DIR, "CATALOG.json"))
+    stamp = [[os.path.relpath(f, ROOT).replace(os.sep, "/") if f.startswith(ROOT) else os.path.basename(f), os.path.getsize(f), os.stat(f).st_mtime_ns]
+             for f in used_files if os.path.exists(f)]
+    return hashlib.sha256(json.dumps([tl["fingerprint"], tl["events"], tl["music"], tl["sfxGainDb"], tl["totalFrames"], os.path.getsize(voice_path) if has_voice else 0, 6, stamp],
+                                     sort_keys=True).encode()).hexdigest()[:16]
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]; force = "--force" in sys.argv
     if len(args) != 3: sys.exit(__doc__)
     tl_path, voice_path, out = args; tl = json.load(open(tl_path, encoding="utf8")); os.makedirs(out, exist_ok=True)
     total = tl["totalFrames"] / tl["fps"]; n = int(round(total * SR)); has_voice = voice_path != "-"
-    # the recordings used (path, size, mtime) are part of the inputs: dropping in a new .wav re-mixes (T06)
+    # the recordings used, the catalog and the music file (path, size, mtime) are part of the inputs (T06, spec v2 V07)
     srcs = sfx_sources(tl)
-    used_files = sorted({f for f in srcs.values() if f} | {(e["file"] if os.path.isabs(e["file"]) else os.path.join(ROOT, e["file"])) for e in tl["events"] if e["type"] == "sfx" and e.get("file")})
-    stamp = [[os.path.relpath(f, ROOT).replace(os.sep, "/"), os.path.getsize(f), os.stat(f).st_mtime_ns] for f in used_files if os.path.exists(f)]
-    fp = hashlib.sha256(json.dumps([tl["fingerprint"], tl["events"], tl["music"], tl["sfxGainDb"], tl["totalFrames"], os.path.getsize(voice_path) if has_voice else 0, 5, stamp], sort_keys=True).encode()).hexdigest()[:16]
+    fp = fingerprint(tl, voice_path)
     rep_path = os.path.join(out, "mix_report.json")
-    if not force and os.path.exists(rep_path) and json.load(open(rep_path)).get("fingerprint") == fp and os.path.exists(os.path.join(out, "mix.wav")):
+    if not force and os.path.exists(rep_path) and json.load(open(rep_path, encoding="utf-8")).get("fingerprint") == fp and os.path.exists(os.path.join(out, "mix.wav")):
         print(f"mix: đầu vào không đổi (fingerprint {fp}), dùng lại {out}/mix.wav"); return
     voice = np.zeros(n, np.float32)
     if has_voice:
@@ -365,10 +381,11 @@ def main():
     with wave.open(final, "rb") as w: dur = w.getnframes() / SR
     rep = {"fingerprint": fp, "durationSec": round(dur, 3), "videoSec": round(total, 3), "sampleRate": SR, "channels": 2, "integratedLUFS": I2, "truePeakDb": tp2, "targetLUFS": TARGET_LUFS, "ceilingDbTP": -1,
            "hasVoice": has_voice, "music": music_src, "musicGainDb": mcfg["gainDb"], "duckDb": round(duck_db, 1), "underVoiceTargetDb": mcfg.get("underVoiceDb"), "musicUnderVoiceDb": under, "sfxCount": len(used), "sfxSynth": sorted(synth_names), "sfx": used, "stems": ["voice.wav", "music.wav", "sfx.wav"]}
-    json.dump(rep, open(rep_path, "w"), indent=1)
+    json.dump(rep, open(rep_path, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     ok = abs(I2 - TARGET_LUFS) <= 1.0 and tp2 <= -1.0 and abs(dur - total) < 0.05
     print(f"mix.wav: {dur:.2f}s (video {total:.2f}s), {I2:.1f} LUFS, true peak {tp2:.1f} dBTP, {len(used)} SFX, nhạc: {music_src}"
           + (f", nhạc dưới giọng {under} dB (duck {duck_db:.1f} dB)" if under is not None else "") + ("" if has_voice else "  [KHÔNG CÓ GIỌNG ĐỌC: bản nháp]"))
     if not ok: print(f"CẢNH BÁO: chưa đạt mục tiêu {TARGET_LUFS:.0f} LUFS (+-1), true peak <= -1 dBTP, hoặc độ dài lệch video."); sys.exit(2)
 
-main()
+if __name__ == "__main__":      # importable (tests call fingerprint())
+    main()

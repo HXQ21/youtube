@@ -92,7 +92,9 @@ node scripts/food.mjs timeline --episode croissant --format long --aspect 9:16 -
 - Kích thước mâu thuẫn tỷ lệ (ví dụ `--aspect 16:9 --width 1000 --height 1000`) báo lỗi, không tự cắt.
 - `--duration` là mục tiêu để viết kịch bản và để kiểm tra; độ dài render thật luôn theo giọng đọc cộng phần đệm, và lệnh `timeline` in độ lệch. Không có gì tự kéo giãn hay cắt cho khớp.
 - Kích thước khác mặc định được ghi vào file riêng (`timeline.1920x1080.json`, video `...-1920x1080-preview.mp4`), không đè bản mặc định.
-- `--captions on|off`, `--labels on|off`: phụ đề tiếng Anh và nhãn địa điểm/năm, mặc định tắt. Nhãn chỉ được gắn vào claim có trạng thái `documented`.
+- `--captions on|off`, `--labels on|off`: phụ đề tiếng Anh và nhãn địa điểm/năm.
+  - Phụ đề mặc định **bật cho Short** (mỗi lần 1–3 từ, tối đa 16 ký tự, nằm thấp trong vùng an toàn) và **tắt cho Long**.
+  - Nhãn mặc định tắt. Nhãn chỉ được gắn vào claim có trạng thái `documented`.
 
 ## 5. Cấu trúc
 
@@ -165,11 +167,11 @@ Làm bằng tay (các lệnh ở trên dùng chính các bước này):
 3. Trong storyboard, `scene` là tên bối cảnh Blender `blender/sets/<scene>.blend` (+ `<scene>.py` cho nhân vật và động tác), `camera` là tên `CAM-<tên>` trong bối cảnh. Viết storyboard theo [`prompts/storyboard-rules.md`](prompts/storyboard-rules.md).
 4. Món cần bối cảnh mới (gian bếp, tô phở, nồi lẩu...): dựng `blender/sets/<cảnh>.blend` theo quy ước ở đầu `blender/shot.py` (mục 8c). `shot.py` không đổi. Không có cấu hình nào tự dựng được mọi món.
 5. Lập `ASSET_PLAN.md`, `DOWNLOAD_GUIDE.md`, `asset-manifest.json` cho bối cảnh cần tải.
-6. Chạy `validate`, `tts --dry-run`, `tts`, `timeline`, `still`, `render`, `mix`, `mux`, `qa`.
+6. Chạy `validate`, `tts --dry-run`, `tts`, `timeline`, rồi dựng hình bằng Blender: `film.mjs segments`, `film.mjs guide --quality final`, `film.mjs assemble`. Sau đó chạy `mix`, `mux`, `qa`. (`still` và `render` là đường three.js cũ, không cho ra hình của video.)
 
 ## 7b. Nhân vật người que
 
-Nhân vật trong video được vẽ bằng code trong Blender: `blender/draw/brand.py` (kiểu của kênh), `blender/draw/people.py` (tư thế, cầm vật). Mỗi tư thế được vẽ một lần thành PNG rồi dựng trên tấm phẳng (mục 8c). Quy tắc thiết kế nhân vật (ngoài repo): `skill/cartoon-3d-short/huong-dan/05-nhan-vat.md`.
+Nhân vật trong video được vẽ bằng code trong Blender: `blender/draw/roundrick.py` (kiểu của kênh từ 2026-11-29, theo ảnh mẫu `brand/character/roundrick-reference.jpg`; `people.STYLE = "roundrick"`), `blender/draw/people.py` (tư thế, cầm vật). `blender/draw/brand.py` là kiểu cũ, chỉ giữ để kiểm hồi quy (`tests/draw_golden.py`). Mỗi tư thế được vẽ một lần thành PNG rồi dựng trên tấm phẳng (mục 8c). Quy tắc thiết kế nhân vật (ngoài repo): `skill/cartoon-3d-short/huong-dan/05-nhan-vat.md`.
 - Xem một nhân vật: `blender -b --python blender/castsheet.py -- --who chef --v 0 --out out/_cast_brand/chef-v0.png`. (`scripts/cast-sheet.mjs` vẽ nhân vật three.js cũ.)
 - Loại người hiện có: `baker`, `chef` (thợ bánh cổ điển: mũ cao, áo hai hàng cúc, tạp dề dài, khăn cổ đỏ, ria mép to), `apprentice`, `towns`, `paris`, `officer`, `worker`, `modern`.
 
@@ -217,19 +219,38 @@ Mỗi đoạn tách khi đổi bối cảnh, thành phố, thời kỳ, giữa g
 
 Đường Seedance đã ngừng dùng (`film.mjs ai`, `film.mjs approve`, thư mục `ai/`): mã còn giữ, không chạy, không tốn credit.
 
-Bối cảnh `blender/sets/<cảnh>.blend` theo quy ước `CAM-<tên>`, `MARK-<vai>`, `ACT-<tên>`, `FOOD-<tên>` (vật của món: nhận đèn key + rim riêng qua Light Linking), `PROP-<tên>` (dụng cụ tay cầm); nhân vật và động tác ở `blender/sets/<cảnh>.py`. Tư thế có thể trả `grip: { hand, prop }` để dụng cụ đi theo bàn tay (`Child Of`, bật ở frame chạm) và dùng `people.react()` để đổi biểu cảm lệch nhịp. Nhân vật lai 3D (`blender/rig25.py`, đang thử): `CAST` ghi `"3d"` hoặc `guide --rig 3d`; tư thế thêm `reach` (điểm tay chạm, tọa độ thế giới), `yaw`/`face_to`, `hand_rot`, `show_head`. Đo các yêu cầu trên bản render: `node scripts/film.mjs check --episode <slug>` (ghi `requirements_check.json`).
+Bối cảnh `blender/sets/<cảnh>.blend` theo quy ước `CAM-<tên>`, `MARK-<vai>`, `ACT-<tên>`, `FOOD-<tên>` (vật của món: nhận đèn key + rim riêng qua Light Linking), `PROP-<tên>` (dụng cụ tay cầm); nhân vật và động tác ở `blender/sets/<cảnh>.py`. Tư thế có thể trả `grip: { hand, prop }` để dụng cụ đi theo bàn tay (`Child Of`, bật ở frame chạm) và dùng `people.react()` để đổi biểu cảm lệch nhịp. Nhân vật 3D: khai báo `RIG_CAST` (xem mục đầu bếp 3D bên dưới); `guide --rig card|chef` ép mọi nhân vật về thẻ phẳng hoặc đầu bếp 3D để so sánh. (Bản lai cũ `rig25.py` đã chuyển sang `legacy/`.) Đo các yêu cầu trên bản render: `node scripts/film.mjs check --episode <slug>` (ghi `requirements_check.json`).
 
-**Đầu bếp 3D tay bám dụng cụ** (`blender/rig_chef.py`, từ 2026-11-29):
-- Khai báo `RIG_CAST = ["cook"]` trong `blender/sets/<cảnh>.py`. Nhân vật đó có thân trụ 3D mang hình áo của `brand.py`, tay chân nét que có IK, và thẻ đầu gắn xương `Head`.
-- Tư thế thêm các trường:
+**Đầu bếp 3D tay bám dụng cụ** (`blender/rig_chef.py`, nhân vật **roundrick** từ 2026-11-29, đặc tả v2 + v2.1):
+- **Khai báo:** `RIG_CAST = ["cook"]` trong `blender/sets/<cảnh>.py`.
+- **Thân:** viên thuốc 3D, quần áo vẽ bên trong (`blender/draw/roundrick.py`), uốn eo qua xương Hips↔Chest.
+- **Tay chân:** que mực `#2b2524` có IK, kèm pole cho khuỷu và gối; bàn chân chữ L.
+- **Vải:** đuôi khăn, mũ, vạt tạp dề đung đưa trễ nhịp (`bake_cloth_followthrough`).
+- **Đầu và mũ:** thẻ 2D quay theo máy quanh trục Z (Z-billboard). Hình vẽ đổi theo góc nhìn `view_yaw`: chính diện, 3/4, nghiêng, sau gáy.
+- **Bóng cằm:** `HeadShadowProxy`, là quả cầu đầu vô hình chỉ để đổ bóng.
+- **Quy ước tay:** nhân vật nhìn về −Y.
+  - Tay số **0** = tay **phải** của nhân vật (phía −X, xương `.R`).
+  - Tay số **1** = tay **trái** (phía +X, xương `.L`).
+- **Các trường tư thế thêm:**
   - `"chest"`: số độ ngực xoay, tối đa ±35°; hoặc `"chest_to"`: một điểm để ngực xoay về đó.
+  - `"chest_pitch"` (−10..28°, cúi), `"chest_roll"`, `"head_pitch"`, `"breath"`.
+  - `"look_cam": false`: đầu đi theo ngực, không quay về máy.
   - `"reach"`: điểm tay vươn tới.
-  - `"hold": {1: "GRIP-ladle"}`: tay phải bám Empty `GRIP-ladle` trên cán dụng cụ. Bối cảnh tự động dụng cụ, tay đi theo.
-- `track.json` ghi khoảng cách tay–tay cầm ở từng khung.
+  - `"hold": {0: "GRIP-ladle", 1: "GRIP-pan"}`: tay phải bám Empty `GRIP-ladle`, tay trái bám `GRIP-pan`. Bối cảnh tự động dụng cụ, tay đi theo.
+- **Đo:** `track.json` ghi khoảng cách tay–tay cầm ở từng khung (`holds`). `film.mjs check` chấm ≤ 5 mm.
+- **Kiểm thử:** `tests/blender/rig_chef_check.py`, `tests/blender/turnaround_360.py` (rồi chạy `tests/blender/make_boards.py turnaround <thư mục>` để dựng bảng ảnh).
+
+**Bay máy (đặc tả v2 V04 + v2.1):**
+- `transition: "glide"` (kèm `glideSec`) nối 2 shot cùng bối cảnh không cắt; cả chuỗi là một đoạn Blender.
+- `orbit: {"target", "dir", "arcDeg"}`: đường bay vòng cung quanh chủ thể.
+- `camera.via`: đường bay uốn qua một CAM (Bézier).
+- `camera.glide: [u0, u1]`: giữ máy → lướt → đáp trong một shot.
+- `noFit: true`: không cho máy tự lùi, dùng cho cận macro.
+- Quy tắc chọn cách nối: `prompts/storyboard-rules.md`.
 
 **Biểu cảm chuyển 10 khung:** trong tư thế, `"o": {"expr": {"from": "focused", "to": "grin", "u": 0..1}}`. Thứ tự: lông mày đổi trước, chớp mắt che lúc đổi dáng mắt, rồi miệng mở và đầu nhún nhẹ. `("shock", "nervous", 0.4)` là pha trộn hai cảm xúc. `tests/draw_golden.py` bảo đảm mọi biểu cảm cũ vẽ y nguyên.
 
-Ảnh thẻ được lưu đệm theo cả phiên bản mã vẽ (`people.DRAW_VERSION`), nên sửa `brand.py` thì thẻ được vẽ lại, không dùng ảnh cũ. Bối cảnh thử 9 giây (rót bột bánh xèo): `blender/scenes/test_banhxeo.py`, xem `tests/fixtures/banhxeo-9s/README.md`. **Cảnh vàng** của đặc tả 2026-11-29: bối cảnh `blender/scenes/kitchen_banhxeo.py` (+ `blender/sets/kitchen_banhxeo.py`), có đầu bếp `RIG_CAST`, 4 góc máy và thử A/B. Xem `tests/fixtures/banhxeo-gold/README.md`. Nhân vật Grease Pencil được vẽ một lần mỗi tư thế thành ảnh PNG (`blender/kit.py`, lưu ở `out/_cache/cards`) và dựng trên tấm phẳng để bối cảnh che được nhân vật. Blender: `D:\app\blender.exe`, hoặc `--blender <đường dẫn>` / biến `BLENDER_EXE`.
+Ảnh thẻ được lưu đệm theo cả phiên bản mã vẽ (`people.DRAW_VERSION`), nên sửa `roundrick.py` (hay `brand.py`) thì thẻ được vẽ lại, không dùng ảnh cũ. Bối cảnh thử 9 giây cũ (`test_banhxeo`) đã chuyển sang `legacy/`; fixture `tests/fixtures/banhxeo-9s` vẫn dùng cho test dàn dựng. **Cảnh vàng** của đặc tả 2026-11-29: bối cảnh `blender/scenes/kitchen_banhxeo.py` (+ `blender/sets/kitchen_banhxeo.py`), có đầu bếp `RIG_CAST`, 4 góc máy và thử A/B. Xem `tests/fixtures/banhxeo-gold/README.md`. Nhân vật Grease Pencil được vẽ một lần mỗi tư thế thành ảnh PNG (`blender/kit.py`, lưu ở `out/_cache/cards`) và dựng trên tấm phẳng để bối cảnh che được nhân vật. Blender: `D:\app\blender.exe`, hoặc `--blender <đường dẫn>` / biến `BLENDER_EXE`.
 
 ## 9. Âm thanh
 

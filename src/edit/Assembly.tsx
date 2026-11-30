@@ -13,24 +13,31 @@ export const calcAssembly: CalculateMetadataFunction<AssemblyProps> = ({ props }
   durationInFrames: props.timeline.totalFrames, fps: props.timeline.fps, width: props.timeline.width, height: props.timeline.height,
 });
 
-const PAPER = "#f3e7d3", INK = "#241726";
+// INK: the roundrick cast's ink (2026-11-29 spec v2 V03; #241726 was the old toon cast's purple-black)
+const PAPER = "#f3e7d3", INK = "#2b2524";
 const FONT = "'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial, sans-serif";
 const DIP = 7, WHIP = 4;   // dissolve frames: ./dissolve.ts
+const SHORT_MAX_CHARS = 16;  // a Short's chunk: at most 16 characters, so 1-3 words fit one line inside the safe area (V03)
 const src = (s: string) => (/^https?:/.test(s) ? s : staticFile(s));
 export const shotAt = (tl: Timeline, f: number): TLShot => tl.shots.find((s) => f >= s.a && f < s.b) ?? tl.shots[tl.shots.length - 1];
 
 const Captions: React.FC<{ tl: Timeline }> = ({ tl }) => {
   const f = useCurrentFrame(), { width, height } = useVideoConfig(), portrait = height > width, t = f / tl.fps, short = tl.format === "short";
-  const caps = useMemo(() => (short ? captionChunks(tl.words) : captionLines(tl.words, portrait ? 26 : 44)), [tl, short, portrait]);
+  const caps = useMemo(() => (short ? captionChunks(tl.words, 3, SHORT_MAX_CHARS) : captionLines(tl.words, portrait ? 26 : 44)), [tl, short, portrait]);
   const c = caps.find((x) => t >= x.s - 0.03 && t < x.e);
   if (!c) return null;
-  const size = Math.round((portrait ? width : height) * (short ? 0.082 : 0.058));
+  const size = Math.round((portrait ? width : height) * (short ? 0.068 : 0.058));
   const pop = short ? Math.min(1, (t - c.s + 0.03) / 0.08) : 1;   // a quick pop-in for each chunk
-  // safe areas: portrait keeps clear of the Shorts UI (bottom ~20 %, right ~12 %); landscape sits above the player bar
+  // safe areas (2026-11-29 spec v2 V03, D1): a Short's chunk sits LOW, its bottom 21 % above the frame bottom (above the
+  // Shorts title bar, under the pan and the faces that fill the middle of the frame), 9 % clear of the left edge and 13 %
+  // of the right (the Like / Comment column); it used to sit centred at 60-65 % height, on the pan and the chef's chest,
+  // 89 px high and touching the right edge. Landscape sits above the player bar.
   return (
-    <AbsoluteFill style={{ justifyContent: short ? "center" : "flex-end", alignItems: "center", paddingTop: short ? height * 0.3 : 0,
-      paddingBottom: short ? 0 : portrait ? height * 0.24 : height * 0.085, paddingLeft: width * 0.08, paddingRight: width * (portrait ? 0.14 : 0.08) }}>
+    <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center",
+      paddingBottom: short ? height * 0.21 : portrait ? height * 0.24 : height * 0.085,
+      paddingLeft: width * (short ? 0.09 : 0.08), paddingRight: width * (short ? 0.13 : portrait ? 0.14 : 0.08) }}>
       <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: size, lineHeight: 1.15, color: "#fffdf7", textAlign: "center", transform: `scale(${(0.86 + 0.14 * pop).toFixed(3)})`,
+        maxWidth: "100%", overflowWrap: "break-word", textShadow: "0 4px 12px rgba(0,0,0,0.45)",
         WebkitTextStroke: `${Math.max(2, size * 0.12)}px ${INK}`, paintOrder: "stroke fill", letterSpacing: 0.3 }}>{c.text}</div>
     </AbsoluteFill>
   );

@@ -1,0 +1,41 @@
+{
+ "hulled": 1,
+ "rows": [
+  {
+   "frame": 1,
+   "shot": "wide",
+   "distance_m": 3.5,
+   "fov_deg": 40.0,
+   "ball_px": 75.4,
+   "thickness_m": 0.005573,
+   "ring_px": [
+    3.62,
+    3.63,
+    3.64,
+    3.57
+   ],
+   "ring_px_mean": 3.62,
+   "pass": true,
+   "png": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/hull_check\\hull_wide.png"
+  },
+  {
+   "frame": 2,
+   "shot": "macro",
+   "distance_m": 0.4,
+   "fov_deg": 35.0,
+   "ball_px": 761.2,
+   "thickness_m": 0.000552,
+   "ring_px": [
+    3.68,
+    3.75,
+    3.61,
+    3.67
+   ],
+   "ring_px_mean": 3.68,
+   "pass": true,
+   "png": "C:/Users/Windows/AppData/Local/Temp/claude/ee56fd14752fa600/a2b2046f-1f57-46f6-934a-7f9a25361b66/scratchpad/v2d/hull_check\\hull_macro.png"
+  }
+ ],
+ "pass": true,
+ "view_transform": "Khronos PBR Neutral"
+}

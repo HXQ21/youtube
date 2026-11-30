@@ -7,19 +7,21 @@ import math
 from pen import Pen, INK
 from toon import SKINS, body_front, body_side
 import brand
-import egg
+import roundrick
 
-# 2026-11-28 the user asked for a new cast in the RicksClips style (blender/draw/egg.py); 2026-11-28 they found it ugly
-# (FEEDBACK #36, still open) and on 2026-11-29 chose "Giữ brand": every kind is drawn by brand.py again. egg.py stays in
-# the code, switched off, until the user approves it (put "chef" / "baker" back in EGG_WHO then).
-EGG_WHO = set()
+# (the 2026-11-28 egg.py cast, rejected in FEEDBACK #36, moved to legacy/ in spec v2 V08)
 
 
 def style_of(who):
-    """the drawing module of this kind of person: egg (new) or brand"""
-    return egg if who in EGG_WHO else brand
+    """the drawing module of this kind of person: roundrick (production since 2026-11-29, spec v2 V02), else brand"""
+    return roundrick if STYLE == "roundrick" else brand
 
-STYLE = "brand"   # "brand" = the new cast after brand/character sheets (2026-11-24); "toon" = the old bean-head cast
+
+# 2026-11-29 (spec v2 V02) the user approved the round-head cast of brand/character/roundrick-reference.jpg as the production
+# style: "roundrick". "brand" = the cast after the brand/character sheets (2026-11-24), kept with its golden snapshot
+# (tests/fixtures/brand_golden.json); "toon" = the old bean-head cast. "roundrick" and "brand" share one code path below.
+STYLE = "roundrick"
+DRAWN = ("brand", "roundrick")      # styles whose module has outfit / draw_front / draw_side (style_of)
 
 
 def _draw_version():
@@ -28,7 +30,7 @@ def _draw_version():
     import hashlib, os
     h = hashlib.sha1()
     here = os.path.dirname(os.path.abspath(__file__))
-    for f in ("brand.py", "egg.py", "people.py", "pen.py", "toon.py", "gpwrite.py"):
+    for f in ("brand.py", "roundrick.py", "people.py", "pen.py", "toon.py", "gpwrite.py"):
         p = os.path.join(here, f)
         if os.path.exists(p):
             h.update(open(p, "rb").read().replace(b"\r\n", b"\n"))
@@ -42,6 +44,17 @@ STRIDE = 0.72
 STEP_M = 2 * 370 * SU * STRIDE   # ground covered by one full walk cycle of the side drawing
 SIZE = {"adult": (1.68, 1.44), "stout": (1.68, 1.44), "slim": (1.68, 1.44), "kid": (1.29, 1.07),   # crown, head centre above the feet (m)
         "egg_adult": (1.83, 1.605), "egg_stout": (1.83, 1.601)}
+
+
+def size_of(who, v):
+    """(crown, head centre) above the feet in metres for this character in the current style (roundrick measures its own:
+    a bigger round head, crown ~1.71 m); falls back to SIZE per build"""
+    if STYLE == "roundrick":
+        m = roundrick.metres(roundrick.outfit(who, v))
+        return m["crown"], m["head_z"]
+    return SIZE.get(build_of(who, v), SIZE["adult"])
+
+
 COATS = ["#3f6fb5", "#8c3b4a", "#5d7a3a", "#b5653f", "#2f5f6a", "#7b5ac9"]
 
 
@@ -74,7 +87,7 @@ def outfit_for(who, v):
 
 
 def build_of(who, v):
-    o = style_of(who).outfit(who, v) if STYLE == "brand" else outfit_for(who, v)
+    o = style_of(who).outfit(who, v) if STYLE in DRAWN else outfit_for(who, v)
     return o.get("build") or "adult"
 
 
@@ -160,15 +173,15 @@ def react(t, t0, src, dst, fps=30, who=None):
 def expr_key(expr, who=None):
     """an expression argument as it goes into the card key and to the drawing: a name stays a name; a change
     {"from", "to", "u"} gets u in tenths (10 steps, so ~10 frames of a change reuse the cached cards); a blend
-    (a, b, t) gets t in tenths. Styles without changes (egg, toon) get the nearer of the two names."""
+    (a, b, t) gets t in tenths. Styles without changes (toon) get the nearer of the two names."""
     if isinstance(expr, dict):
         u = round(float(expr["u"]) * 10) / 10
-        if style_of(who) is not brand:
+        if style_of(who) not in (brand, roundrick):
             return expr["to"] if u >= 0.5 else expr["from"]
         return expr["from"] if u <= 0 else expr["to"] if u >= 1 else {"from": expr["from"], "to": expr["to"], "u": u}
     if isinstance(expr, (tuple, list)) and len(expr) == 3 and isinstance(expr[2], (int, float)):
         t = round(float(expr[2]) * 10) / 10
-        if style_of(who) is not brand:
+        if style_of(who) not in (brand, roundrick):
             return expr[1] if t >= 0.5 else expr[0]
         return expr[0] if t <= 0 else expr[1] if t >= 1 else (expr[0], expr[1], t)
     return expr
@@ -186,7 +199,7 @@ def pose_key(who, v, f, o):
 
         def draw():
             p = Pen(mirror=sd["dir"] < 0)
-            if STYLE == "brand":
+            if STYLE in DRAWN:
                 style_of(who).draw_side(p, style_of(who).outfit(who, v), phase=phase, expr=o.get("expr", "neutral"), blink=blink, stride=STRIDE)
                 return p.prims
             body_side(p, outfit_for(who, v), mode="march", phase=phase, stride=STRIDE, stomp=0.75, expr=o.get("expr", "neutral"), blink=blink, seed=v * 3 + 1)
@@ -196,24 +209,35 @@ def pose_key(who, v, f, o):
     walking = o.get("walk") is not None
     phase = round((o["walk"] % 1) * 12) / 12 if walking else 0
     hands = [tuple(round(c) for c in to_canvas(h)) if h else None for h in o["hands"]] if o.get("hands") else None
-    layer = o.get("layer", "full")      # "torso" / "head": the parts of the hybrid 3D rig (blender/rig25.py)
+    layer = o.get("layer", "full")      # "torso" / "head": the parts of the hybrid 3D rig; "face": the decal of the 3D head (rig_chef.py)
     expr = expr_key(o.get("expr", "neutral"), who)
-    if STYLE == "brand":
+    if STYLE in DRAWN:
         # only what brand.draw_front really draws goes into the key (spec T08 / L3: wave, walk phase and walking used to
         # be in it, so up to 12 identical 1800 px cards were baked for one drawing)
         key = f"{STYLE}|{style_of(who).__name__}|front|{who}|{v}|{expr}|{int(blink)}|{o.get('look', 0)}|{hands}|{o.get('hold')}" + (f"|{face}" if face else "") + (f"|{layer}" if layer != "full" else "")
+        # (spec v2.1 V02b) the 2D head card of the 3D cook turns with the camera: view_yaw in VIEW_STEP (5 deg) steps and the
+        # hat bounce in 3-unit steps make one cached card each; both 0 = the Phase A key, unchanged
+        turn = {}
+        if hasattr(style_of(who), "VIEW_STEP"):
+            vs = style_of(who).VIEW_STEP
+            vy = round(style_of(who).wrap_deg(o.get("view_yaw", 0.0)) / vs) * vs
+            hb = round(float(o.get("hat_bounce", 0.0)) / 3.0) * 3.0
+            if vy:
+                turn["view_yaw"], key = float(vy), key + f"|vy{int(vy)}"
+            if hb:
+                turn["hat_bounce"], key = hb, key + f"|hb{int(hb)}"
     else:
         key = f"{STYLE}|front|{who}|{v}|{expr}|{int(blink)}|{wave}|{o.get('look', 0)}|{phase}|{walking}|{hands}|{o.get('hold')}" + (f"|{face}" if face else "") + (f"|{layer}" if layer != "full" else "")
 
     def draw():
         p = Pen()
-        if STYLE == "brand":
+        if STYLE in DRAWN:
             mod = style_of(who)
             ofit = mod.outfit(who, v)
-            hs = mod.draw_front(p, ofit, expr=expr, blink=blink, hands=hands, look=o.get("look", 0), face=face, layer=layer)
+            hs = mod.draw_front(p, ofit, expr=expr, blink=blink, hands=hands, look=o.get("look", 0), face=face, layer=layer, **turn)
             if o.get("hold") and hands and hands[1] and layer == "full":
                 # the brand ink, and the brand hand drawn over the roll (spec T08 / L2: a black toon knob used to cover it)
-                held_roll(p, hs[1][0], hs[1][1], o["hold"] == "croissant", ink=mod.INK, hand=(ofit["skin"], 13, 5))
+                held_roll(p, hs[1][0], hs[1][1], o["hold"] == "croissant", ink=mod.INK, hand=(ofit.get("hand", ofit["skin"]), 13, 5))
             return p.prims
         draw_person(p, who, v, expr=o.get("expr", "neutral"), blink=blink, mode="stroll" if walking else "stand", phase=phase, wave=wave, look=o.get("look", 0), hands=hands)
         if o.get("hold") and hands and hands[1]:

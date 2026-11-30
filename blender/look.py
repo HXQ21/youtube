@@ -53,10 +53,14 @@ def _emissive_or_clear(ob):
 def ink_targets(sc):
     s = bpy.data.collections.get("Set")
     objs = list(s.all_objects) if s else [ob for ob in sc.objects]
-    objs += [ob for ob in sc.objects if ob.get("ink3d") and ob not in objs]     # the hybrid rig's 3D body (rig25)
+    objs += [ob for ob in sc.objects if ob.get("ink3d") and ob not in objs]     # 3D bodies flagged for ink
     out = []
     for ob in objs:
         if ob.type not in ("MESH", "CURVE") or ob.hide_render:
+            continue
+        # (2026-11-29 spec v2 V01, A3) a part of the 3D cook (rig_chef.py) carries its own ink: an "ink_hull" shell keyed to
+        # the camera, or it IS ink (the black stick limbs). Freestyle on top of it drew a second, broken line.
+        if ob.get("rig_part") or ob.get("no_freestyle") or has_ink_hull(ob):
             continue
         low = ob.name.lower()
         if ob.name.startswith("SUBJ-") or any(k.lower() in low for k in SKIP[1:]):
@@ -132,6 +136,58 @@ def hull_width(px, height, d, fov):
     return px / height * 2.0 * d * math.tan(fov / 2.0)
 
 
+def has_ink_hull(ob):
+    """the object already carries an inverted-hull outline (ours "look_hull", or the rig's own "ink_hull"), or asks for none"""
+    return bool(ob.get("no_look_hull")) or any(mo.type == "SOLIDIFY" and mo.name in ("look_hull", "ink_hull") for mo in ob.modifiers)
+
+
+def _key_hulls(sc, picked, height, px):
+    """key `thickness` of each (object, solidify modifier, px) on every frame from frame_start to frame_end: px pixels
+    at the object's real distance to the render camera and the camera's vertical field of view on that frame, in the
+    object's own space (divided by its scale); 0 past HULL_FAR or while the object is scaled to nothing"""
+    cam = sc.camera
+    if cam is None or not picked:
+        return 0
+    keep = sc.frame_current
+    for fr in range(sc.frame_start, sc.frame_end + 1):
+        sc.frame_set(fr)
+        cpos, fov = cam.matrix_world.translation, cam.data.angle_y
+        for ob, mo, w in picked:
+            mw = ob.matrix_world
+            centre = sum((mw @ _vec(c) for c in ob.bound_box), _vec((0.0, 0.0, 0.0))) / 8.0
+            d = max(0.2, (centre - cpos).length)
+            scale = max(abs(x) for x in mw.to_scale())
+            if d > HULL_FAR or scale < 1e-4:
+                mo.thickness = 0.0
+            else:
+                # "hull_m": a world width (m) this outline never goes below: the roundrick body matches the head card's
+                # drawn outline, which is part of the drawing and grows in a close-up (2026-11-30 review)
+                mo.thickness = max(hull_width(w, height, d, fov), float(ob.get("hull_m", 0.0))) / scale
+            mo.keyframe_insert("thickness", frame=fr)
+    sc.frame_set(keep)
+    return len(picked)
+
+
+def key_hull_thickness(sc, ob, mo, height, px=INK_PX):
+    """(2026-11-29 spec v2 V01) the same camera-following width for an outline someone else built: rig_chef.py's
+    "ink_hull" shells (head, body, hat) used a fixed 6 mm, ~20x off between a wide shot and a close-up (L6). `ob` may also
+    be a list of (object, modifier, px) to key many in one pass over the frames."""
+    if isinstance(ob, (list, tuple)):
+        return _key_hulls(sc, list(ob), height, px)
+    return _key_hulls(sc, [(ob, mo, px)], height, px)
+
+
+def rig_hulls(sc, height, px=INK_PX):
+    """every "ink_hull" shell in the scene (the 3D cook), keyed to the camera; its width in px comes from the object's
+    custom prop hull_px (default px)"""
+    picked = []
+    for ob in sc.objects:
+        for mo in ob.modifiers:
+            if mo.type == "SOLIDIFY" and mo.name == "ink_hull":
+                picked.append((ob, mo, float(ob.get("hull_px", px))))
+    return _key_hulls(sc, picked, height, px)
+
+
 def hull(sc, height, px=INK_PX):
     """an ink rim for the small hero props Freestyle leaves bare (the food: its tube and band meshes get no Freestyle
     lines in Blender 5.3, tested 2026-11-26): a slightly larger shell with flipped normals, black, front faces culled,
@@ -152,7 +208,7 @@ def hull(sc, height, px=INK_PX):
         # size in its own space (a variant hidden by a zero-scaled parent still has its real size)
         bb = ob.bound_box
         dims = max(max(c[i] for c in bb) - min(c[i] for c in bb) for i in range(3)) * max(abs(x) for x in ob.scale)
-        if not (HULL_MIN_SIZE < dims < HULL_MAX_SIZE) or any(mo.type == "SOLIDIFY" and mo.name == "look_hull" for mo in ob.modifiers):
+        if not (HULL_MIN_SIZE < dims < HULL_MAX_SIZE) or has_ink_hull(ob):     # never a second shell (V01, A3)
             continue
         if ob.data.users > 1:
             ob.data = ob.data.copy()
@@ -162,25 +218,8 @@ def hull(sc, height, px=INK_PX):
         mo.use_flip_normals = True
         mo.use_rim = False
         mo.material_offset = len(ob.data.materials) - 1
-        picked.append((ob, mo))
-    if not picked:
-        return 0
-    keep = sc.frame_current
-    for fr in range(sc.frame_start, sc.frame_end + 1):
-        sc.frame_set(fr)
-        cpos, fov = cam.matrix_world.translation, cam.data.angle_y
-        for ob, mo in picked:
-            mw = ob.matrix_world
-            centre = sum((mw @ _vec(c) for c in ob.bound_box), _vec((0.0, 0.0, 0.0))) / 8.0
-            d = max(0.2, (centre - cpos).length)
-            scale = max(abs(x) for x in mw.to_scale())
-            if d > HULL_FAR or scale < 1e-4:
-                mo.thickness = 0.0
-            else:
-                mo.thickness = hull_width(px, height, d, fov) / scale
-            mo.keyframe_insert("thickness", frame=fr)
-    sc.frame_set(keep)
-    return len(picked)
+        picked.append((ob, mo, px))
+    return _key_hulls(sc, picked, height, px)
 
 
 def _vec(t):
@@ -618,15 +657,22 @@ def grade(sc, look="AgX - Medium High Contrast", vignette=VIGNETTE):
     return ", ".join(done)
 
 
-def apply(sc, height, mode="ink", shots=()):
-    """shots = [(first render frame, last, focus object name)] of the segment, for the food lights"""
+def apply(sc, height, mode="ink", shots=(), cast=False):
+    """shots = [(first render frame, last, focus object name)] of the segment, for the food lights.
+    cast: also add the character-only face + rim lights (cast_lights). OFF by default since 2026-11-29 (spec v2 V01, A3):
+    those two lights (9 W face, 70 W rim) lit the 3D cook's body past the toon threshold everywhere, so its cel shade
+    vanished and its light disagreed with the crescent on the head; the cook and the cards now take the set's own lights.
+    blender/shot.py turns it on only with --cast-lights 1."""
     if mode in ("none", "0", ""):
         return
+    nrh = rig_hulls(sc, height)
+    if nrh:
+        log(f"viền vỏ của nhân vật 3D theo khoảng cách máy: {nrh} phần")
     if mode == "ricks":
         msg = f"kiểu RicksClips: nét mực chỉ trên {ink_cast_only(sc, height)} phần thân 3D, vân bề mặt trên {surface_detail(sc)} chất liệu"
         nf = food_lights(sc, shots)
         msg += f", đèn món cho {nf} vật" if nf else ""
-        ncs = cast_lights(sc, shots)
+        ncs = cast_lights(sc, shots) if cast else 0
         msg += f", đèn nhân vật ở {ncs} shot" if ncs else ""
         log(msg + ", " + grade(sc))
         return
@@ -635,7 +681,7 @@ def apply(sc, height, mode="ink", shots=()):
     nf = food_lights(sc, shots)
     if nf:
         msg += f", đèn key + rim riêng cho {nf} vật món ăn (Light Linking)"
-    ncs = cast_lights(sc, shots)
+    ncs = cast_lights(sc, shots) if cast else 0
     if ncs:
         msg += f", đèn mặt + viền riêng cho nhân vật ở {ncs} shot (Light Linking)"
     if mode == "toon":

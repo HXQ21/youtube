@@ -80,7 +80,10 @@ test("mix: each contact sound starts on the first sample of its frame, the repor
   const dir = path.join(tmp, "mix"), tf = path.join(tmp, "timeline.json");
   fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(tf, JSON.stringify(tl));
   const py = process.platform === "win32" ? "python" : "python3";
-  const r = spawnSync(py, ["scripts/audio/mix.py", tf, "-", dir, "--force"], { encoding: "utf8" });
+  // the synthesized sounds (an empty FOOD_SFX_DIR): the test measures timing, independent of the real recordings in
+  // public/assets/sfx (spec v2 V07 added CC0 loops whose fire / oil crackle sounds through the gap before the contact)
+  const nosfx = path.join(tmp, "nosfx"); fs.mkdirSync(nosfx, { recursive: true });
+  const r = spawnSync(py, ["scripts/audio/mix.py", tf, "-", dir, "--force"], { encoding: "utf8", env: { ...process.env, FOOD_SFX_DIR: nosfx } });
   assert.ok([0, 2].includes(r.status), r.stderr || r.stdout);              // 2 = loudness target missed (no voice): fine here
   const rep = JSON.parse(fs.readFileSync(path.join(dir, "mix_report.json"), "utf8"));
   const siz = rep.sfx.find((x) => x.name === "sizzle" && x.frame === 72);

@@ -1,0 +1,15 @@
+{
+ "camErrors": 0,
+ "camWarnings": 2,
+ "framing": 4,
+ "exposure": {
+  "mean": 0.461,
+  "p10": 0.158,
+  "blown": 0.002,
+  "black": 0.019,
+  "sat": 0.452,
+  "light": "day",
+  "warn": []
+ },
+ "frozenSec": 0
+}

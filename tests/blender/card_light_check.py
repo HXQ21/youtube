@@ -2,7 +2,9 @@
 # One chef card on a floor, the camera in front at head height, three renders at 1080x1920 under Khronos PBR Neutral:
 #   day_left   sun from the left of the frame  -> the crescent (darker, cooler) on the RIGHT half of the face
 #   day_right  sun from the right              -> crescent on the LEFT half
-#   night      dim blue moon from the left, night = 1 -> mean brightness (HSV V) of the face skin >= 0.72
+#   night      dim blue moon from the left, night = 1 -> mean brightness (HSV V) of the face skin 0.78-0.85
+# Spec v2 V01 (A1) adds: the dark hair at the two temples keeps its brown (luma left vs right within 0.05: the warm rim
+# never silvers it), the ink outline is as dark on the lit side as on the shaded side, the white hat shows 0.90-0.97.
 # key_side is computed with the same formula as blender/shot.py key_side(). Writes card_light_check.json + PNGs.
 #   blender -b --factory-startup --python tests/blender/card_light_check.py -- <out dir>
 import json, math, os, sys
@@ -20,6 +22,8 @@ from bpy_extras.object_utils import world_to_camera_view
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(HERE, "_card_light")
 os.makedirs(out, exist_ok=True)
 WHO, V = "chef", 0
+import people
+people.STYLE = "brand"      # the brand chef: the v1 card whose dark temple hair the rim silvered (spec v2 A1)
 crown, head = SIZE.get(build_of(WHO, V), SIZE["adult"])
 
 sc = bpy.context.scene
@@ -106,14 +110,28 @@ for name, (az, col, energy, wcol, wstr, night) in CASES.items():
     skin = inside & (mx > 0.3) & (sat < 0.6)          # the face paint (white egg or skin), not the ink, eyes or moustache
     luma = rgb @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)     # the crescent is darker AND cooler: compare luma
     left, right = skin & (xx < cx - 0.45 * r), skin & (xx > cx + 0.45 * r)
+    rr = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+    # dark brown hair at the temples: upper half of the head, away from the middle (the moustache is below the centre)
+    hair = (rr < 1.08 * r) & (yy < cy) & (np.abs(xx - cx) > 0.55 * r) & (luma > 0.04) & (luma < 0.4) & (sat > 0.35) &            (rgb[:, :, 0] > rgb[:, :, 1]) & (rgb[:, :, 1] >= rgb[:, :, 2])
+    ink = (rr > 0.9 * r) & (rr < 1.12 * r) & (np.abs(yy - cy) < 0.5 * r) & (luma < 0.2)
+    hat = (yy < cy - 1.2 * r) & (sat < 0.12) & (mx > 0.6)
+    hl, hr = hair & (xx < cx), hair & (xx > cx)
+    il, ir = ink & (xx < cx), ink & (xx > cx)
     rows[name] = {"key_side": round(card["key_side"], 3), "night": night, "skinPx": int(skin.sum()),
+                  "hairLumaLeft": round(float(luma[hl].mean()), 3) if hl.any() else None,
+                  "hairLumaRight": round(float(luma[hr].mean()), 3) if hr.any() else None,
+                  "inkLumaLeft": round(float(luma[il].mean()), 3), "inkLumaRight": round(float(luma[ir].mean()), 3),
+                  "hatV": round(float(mx[hat].mean()), 3) if hat.any() else None,
                   "faceV": round(float(mx[skin].mean()), 3), "leftLuma": round(float(luma[left].mean()), 3), "rightLuma": round(float(luma[right].mean()), 3),
                   "png": sc.render.filepath}
 dl, dr, nt = rows["day_left"], rows["day_right"], rows["night"]
 rep = {"who": WHO, "cases": rows,
        "crescent_right_when_key_left": dl["rightLuma"] < dl["leftLuma"] - 0.03,
        "crescent_left_when_key_right": dr["leftLuma"] < dr["rightLuma"] - 0.03,
-       "night_face_clean": nt["faceV"] >= 0.72}
-rep["pass"] = rep["crescent_right_when_key_left"] and rep["crescent_left_when_key_right"] and rep["night_face_clean"]
+       "night_face_clean": 0.78 <= nt["faceV"] <= 0.85,
+       "hair_not_silvered": all(r["hairLumaLeft"] is not None and abs(r["hairLumaLeft"] - r["hairLumaRight"]) <= 0.05 for r in (dl, dr)),
+       "ink_even": all(abs(r["inkLumaLeft"] - r["inkLumaRight"]) <= 0.03 and max(r["inkLumaLeft"], r["inkLumaRight"]) < 0.12 for r in (dl, dr)),
+       "hat_white": all(r["hatV"] is not None and 0.90 <= r["hatV"] <= 0.97 for r in (dl, dr))}
+rep["pass"] = all(v for k, v in rep.items() if k not in ("who", "cases"))
 json.dump(rep, open(os.path.join(out, "card_light_check.json"), "w"), indent=1)
 print("[card_light_check]", json.dumps(rep))

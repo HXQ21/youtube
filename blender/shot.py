@@ -6,11 +6,10 @@
 # Set contract (blender/sets/<scene>.blend): geometry + lights in collection "Set"; cameras "CAM-<name>" (custom props
 # kind, chars); character stand points "MARK-<role>" (empties, +Y = facing); action anchors "ACT-<name>".
 # Characters and actions: blender/sets/<scene>.py (optional) with
-#   CAST = [("baker", "baker", 0), ...]                       id, who, variant[, "card" | "3d"]
-#       "3d" = the hybrid rig (blender/rig25.py: 3D trunk + stick skeleton with IK, 2D head card); --rig 3d|card forces one
-#       kind for every character (side-by-side comparisons). "show_head": False = only the 3D body and hands (a flat
-#       card is then hidden). Pose extras for the rig: "reach": [world point | None] x2,
-#       "yaw" (degrees) or "face_to" (point) for the body, "hand_rot": [euler degrees | None] x2 for a held tool
+#   CAST = [("baker", "baker", 0), ...]                       id, who, variant[, "card" | "chef"]
+#       --rig card|chef forces one kind for every character (side-by-side comparisons). "show_head": False hides the
+#       head (a flat card is all head: hidden). (The 2026-11-28 hybrid rig "3d", blender/rig25.py, moved to legacy/ in
+#       spec v2 V08; the 3D cook is RIG_CAST / rig_chef.py.)
 #   def pose(ctx, shot, marks, acts, cam_pos) -> {id: {"at": (x, y, z), "o": {...pose options...}, "bob": dz,
 #                                                       "grip": {"hand": 0|1, "prop": "<object name>"}} | None}
 #       o["hands"] = [(x, y) | None, (x, y) | None] in drawing metres; o["face"] = (eyes, brows, mouth) from people.react()
@@ -31,7 +30,7 @@ import bpy
 from mathutils import Vector, Quaternion, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 sys.path.insert(0, HERE)
-from people import pose_key, SIZE, build_of
+from people import pose_key, SIZE, build_of, size_of
 # Blender 5.3's F12/background Eevee draws live Grease Pencil over every mesh, so each pose is baked once to a cached
 # transparent PNG (kit.card_png) and shown on an upright lit card plane that occludes and casts shadows.
 from kit import card_png, card_mat, CARD_X, CARD_Z0, CARD_Z1
@@ -53,7 +52,13 @@ def opts():
 
 EASE = {"linear": lambda u: u, "smooth": lambda u: u * u * (3 - 2 * u), "out": lambda u: 1 - (1 - u) ** 3,
         # ease in and out with no jolt at either end (zero speed and zero acceleration): the "hold" settle uses it
-        "smoother": lambda u: u * u * u * (u * (6 * u - 15) + 10)}
+        "smoother": lambda u: u * u * u * (u * (6 * u - 15) + 10),
+        # (spec v2 V04) a camera glide: quintic in-out, a soft start, a clear rush in the middle, a soft landing
+        "glide": lambda u: 16 * u ** 5 if u < 0.5 else 1 - (-2 * u + 2) ** 5 / 2,
+        # a whip for very short glides (<= 0.35 s): exponential in-out
+        "whip": lambda u: 0.0 if u <= 0 else 1.0 if u >= 1 else (2 ** (20 * u - 10) / 2 if u < 0.5 else (2 - 2 ** (-20 * u + 10)) / 2)}
+GLIDE_SEC, GLIDE_MIN, GLIDE_MAX, WHIP_SEC = 0.45, 0.25, 0.80, 0.35
+GLIDE_SHUTTER = 0.25          # motion blur shutter on glide frames only; 0 everywhere else (sharp ink)
 HOLD_PUSH = 0.4      # a "hold" shot with one camera settles in by this share of the usual push, then stands still
 
 
@@ -63,6 +68,63 @@ def cam_spec(c, cams):
     if isinstance(c, str):
         return (c, c + "End" if c + "End" in cams else c, "smooth")
     return (c["from"], c["to"], c.get("ease", "smooth"))
+
+
+def cam_path(c, cams):
+    """the extra path options of a storyboard camera object (spec v2 V04): via = a CAM-<name> the path bends through
+    (quadratic Bezier, to go round a table or a stove), glide = [u0, u1] the share of the shot the move happens in (hold
+    before u0, settle after u1)"""
+    if isinstance(c, dict):
+        return {"via": cams.get(c["via"]) if c.get("via") else None, "glide": c.get("glide")}
+    return {"via": None, "glide": None}
+
+
+def orbit_centre(orb):
+    """the centre of an orbit path: [x, y, z], or an object name (MARK-cook, CAST-cook, FOOD-batter, ...)"""
+    t = orb.get("target")
+    if isinstance(t, (list, tuple)):
+        return Vector(t)
+    ob = bpy.data.objects.get(t) or bpy.data.objects.get("MARK-" + str(t)) or bpy.data.objects.get(str(t).upper())
+    if ob is None:
+        raise SystemExit(f"orbit target {t} is not in the set")
+    if ob.type == "MESH":
+        return sum((ob.matrix_world @ Vector(c) for c in ob.bound_box), Vector()) / 8
+    return ob.matrix_world.translation.copy()
+
+
+def path_point(p0, p1, k, via=None, orbit=None):
+    """the camera position k (0..1) of the way from p0 to p1: straight; through `via` (quadratic Bezier); or around an
+    orbit centre on a cylinder: radius, angle and height each interpolated, the angle the short way ("auto"), clockwise
+    ("cw", seen from above), counter-clockwise ("ccw") or by arcDeg (spec v2.1 2.2.2, Kieu 3)"""
+    if orbit is not None:
+        c = orbit_centre(orbit)
+        a, b = p0 - c, p1 - c
+        r0, r1 = math.hypot(a.x, a.y), math.hypot(b.x, b.y)
+        t0, t1 = math.atan2(a.y, a.x), math.atan2(b.y, b.x)
+        d = math.atan2(math.sin(t1 - t0), math.cos(t1 - t0))
+        if orbit.get("arcDeg") is not None:
+            d = math.radians(float(orbit["arcDeg"]))
+        elif orbit.get("dir") == "ccw" and d < 0:
+            d += 2 * math.pi
+        elif orbit.get("dir") == "cw" and d > 0:
+            d -= 2 * math.pi
+        r, t = r0 + (r1 - r0) * k, t0 + d * k
+        return Vector((c.x + r * math.cos(t), c.y + r * math.sin(t), p0.z + (p1.z - p0.z) * k))
+    if via is not None:
+        return (1 - k) ** 2 * p0 + 2 * (1 - k) * k * via + k * k * p1
+    return p0.lerp(p1, k)
+
+
+def path_rot(q0, q1, aim0, aim1, pos, k, bend):
+    """the camera turn along a path: slerp between the two ends; on a bent path (via / orbit) it also looks at the point
+    between the two ends' aims, most in the middle of the move, so the subject stays in frame round the curve"""
+    q = q0.slerp(q1, k)
+    if not bend:
+        return q
+    look = (aim0.lerp(aim1, k) - pos)
+    if look.length < 1e-6:
+        return q
+    return q.slerp(look.to_track_quat("-Z", "Y"), math.sin(math.pi * k))
 
 
 ON_TWOS = 1          # characters change pose every frame (2 read as stutter next to a moving camera, #23)
@@ -103,7 +165,7 @@ class Cast:
         coll.objects.link(self.root)
         self.cards, self.shown = {}, {}       # pose key -> plane; frame -> pose key (None = off screen)
         self.tops = {}                        # pose key -> top of the drawing above the feet (m): hats, raised hands
-        self.crown, self.head = SIZE.get(build_of(who, v), SIZE["adult"])
+        self.crown, self.head = size_of(who, v)
         self.root["head"] = self.head         # look.cast_lights aims the face light at the head
         self.hands = {}                       # hand index -> empty HAND-<id>-<i> that follows the drawn hand (grips)
         self.grips = []                       # (render frame, hand index, prop name) when a grip is first asked for
@@ -220,43 +282,8 @@ class Cast:
                 ob.keyframe_insert("hide_viewport", frame=fr)
 
 
-class Rig(Cast):
-    """hybrid 2.5D character: the 3D body of rig25 + this Cast's head card (layer "head", turned to the camera, moved
-    in front of the trunk so the trunk never cuts the chin). Hands are the rig's IK targets, so grips (Child Of) follow
-    the real 3D hand."""
-    def __init__(self, cid, who, v, coll):
-        super().__init__(cid, who, v, coll)
-        import rig25
-        self.body = rig25.BodyRig(cid, who, v, coll)
-        self.hands = self.body.hand_targets()
-
-    def hand_point(self, i):
-        """world position of hand i now: the tail of the forearm bone (where IK really put the hand)"""
-        pb = self.body.arm.pose.bones[f"fore.{'LR'[i]}"]
-        return self.body.arm.matrix_world @ pb.tail
-
-    def show(self, fr, f, q, cam_pos, sid=None, ref_pos=None, light=(0.0, 0.0)):
-        if q is None:
-            super().show(fr, f, None, cam_pos)
-            self.body.pose(fr, None, 0.0, None, visible=False)
-            return
-        at = Vector(q["at"])
-        yaw = self.body.yaw_for(q, at, cam_pos)
-        self.body.pose(fr, at, yaw, self.body.hands_world(q, at, yaw), q.get("hand_rot"), True)
-        o = dict(q.get("o") or {})
-        o["layer"] = "head"
-        o.pop("hands", None)
-        o.pop("hold", None)
-        d = Vector(cam_pos) - at
-        d.z = 0.0
-        d = d.normalized() if d.length > 1e-4 else Vector((0.0, -1.0, 0.0))
-        qh = dict(q)
-        qh["o"] = o
-        if q.get("show_head") is False:     # an insert of the hands: the body acts, the head card stays off screen
-            super().show(fr, f, None, cam_pos)
-            return
-        qh["at"] = tuple(at + d * (self.body.trunk_top_depth + 0.02))
-        super().show(fr, f, qh, cam_pos, sid, ref_pos, light)
+HEAD_NEAR_M = 0.9    # a 2D head card nearer than this to the lens is not shown (2026-11-29 gold render, q03 top view)
+HEAD_EDGE_M, HEAD_EDGE_DEG = 1.4, 24.0   # nor one nearer than 1.4 m whose centre is over 24 deg off the lens axis
 
 
 class ChefCast(Cast):
@@ -279,9 +306,37 @@ class ChefCast(Cast):
         view.update()
         self.root.matrix_world = Matrix.Translation((0.0, -(self.body.trunk_top_depth + 0.02), 0.0))   # in front of the trunk
         arm.data.pose_position = "POSE"
+        if getattr(self.body, "billboard", False):
+            self.body.set_camera(bpy.context.scene.camera)      # the 2D head turns about Z to the render camera (V02b)
+        self.bobs = {}                      # timeline frame -> head bob (m): the hat puff lags it (hat_bounce)
 
     def hand_point(self, i):
         return self.body.hand_point(i)
+
+    def card(self, key, f, o):
+        """(spec v2.1 V02b) the roundrick cook's head is a 2D card on a Z-billboard pivot: one card per drawn head (layer
+        "head": expression, view_yaw step, hat bounce), shown / hidden per frame exactly like the flat cards (finish).
+        (spec v2 V02, replaced: a face decal on a 3D head ball.)"""
+        if getattr(self.body, "billboard", False):
+            if key in self.cards:
+                return self.cards[key]
+            path = card_png(self.who, self.v, f, **o)
+            ob = self.body.make_head_card(f"{self.cid}-head-{len(self.cards):03d}", path)
+            self.tops[key] = self.body.top()
+            self.cards[key] = ob
+            return ob
+        if not getattr(self.body, "decal", False):
+            return super().card(key, f, o)
+        if key in self.cards:
+            return self.cards[key]
+        path = card_png(self.who, self.v, f, **o)
+        ob = self.body.make_decal(f"{self.cid}-face-{len(self.cards):03d}", path)
+        self.tops[key] = self.body.crown
+        self.cards[key] = ob
+        return ob
+
+    def top(self, fr):
+        return self.body.top() if (getattr(self.body, "decal", False) or getattr(self.body, "billboard", False)) else super().top(fr)
 
     def show(self, fr, f, q, cam_pos, sid=None, ref_pos=None, light=(0.0, 0.0)):
         if q is None:
@@ -300,10 +355,17 @@ class ChefCast(Cast):
         d = ref - at
         to_cam = math.atan2(d.x, -d.y) - body - math.radians(chest)
         head = max(-camkit.YAW_MAX, min(camkit.YAW_MAX, math.degrees(math.atan2(math.sin(to_cam), math.cos(to_cam)))))
+        if q.get("look_cam") is False:      # the head stays with the chest (orbit shots: the face turns away on its own)
+            head = 0.0
+        if q.get("head") is not None:
+            head = float(q["head"])
         reach = list(q.get("reach") or [None, None]) + [None, None]
         hold = q.get("hold") or {}
         hold = {int(k): v for k, v in (hold.items() if isinstance(hold, dict) else enumerate(hold)) if v}
-        self.body.pose(fr, at, body, chest, head, float(q.get("bob", 0.0)), [Vector(reach[i]) if reach[i] is not None else None for i in (0, 1)])
+        # chest_pitch: lean over the stove (deg, -10..28), chest_roll, head_pitch, breath (-1..1): spec v2 V02 / V06
+        self.body.pose(fr, at, body, chest, head, float(q.get("bob", 0.0)), [Vector(reach[i]) if reach[i] is not None else None for i in (0, 1)],
+                       chest_pitch=float(q.get("chest_pitch", 0.0)), chest_roll=float(q.get("chest_roll", 0.0)),
+                       head_pitch=float(q.get("head_pitch", 0.0)), breath=float(q.get("breath", math.sin(2 * math.pi * f / 96.0))))
         self.first_fr = getattr(self, "first_fr", fr)
         for hi, name in hold.items():
             if (hi, name) not in self.held and bpy.data.objects.get(name) is not None:
@@ -318,21 +380,46 @@ class ChefCast(Cast):
             con.keyframe_insert("influence", frame=fr)
         if hold:
             self.hold_frames[fr] = sorted(hold.items())
-        if q.get("show_head") is False:        # a high shot of the hands at work: the body acts, no face card
+        to_head = (at + Vector((0.0, 0.0, self.head))) - Vector(cam_pos)
+        near = to_head.length < HEAD_NEAR_M
+        cq = getattr(self, "cam_q", None)
+        if cq is not None and to_head.length < HEAD_EDGE_M:
+            # close AND far off the lens axis: the frame edge cuts a big disc in a corner (2026-11-29 gold render, f226)
+            near = near or math.degrees(to_head.angle(cq @ Vector((0.0, 0.0, -1.0)), 0.0)) > HEAD_EDGE_DEG
+        if q.get("show_head") is False or (near and getattr(self.body, "billboard", False)):
+            # a high shot of the hands at work: the body acts, no face card. (spec v2.1) A 2D head card closer than
+            # HEAD_NEAR_M to the lens is hidden too: at arm's length a flat card fills a corner as a cut-out (camkit.MIN_DIST)
             self.shown[fr] = None
         else:
             o = dict(q.get("o") or {})
-            o["layer"] = "head"
+            o["layer"] = "face" if getattr(self.body, "decal", False) else "head"
             o.pop("hands", None)
             o.pop("hold", None)
+            sprite = "front"
+            if getattr(self.body, "billboard", False):
+                # view_yaw (spec v2.1 V02b): where THIS frame's camera is, seen from the head (deg, 0 = in front, + = toward
+                # the character's right = world -X of a body facing -Y); the card is drawn for it (5-degree steps)
+                hd = body + math.radians(chest) + math.radians(head)
+                dc = Vector(cam_pos) - at
+                rel = math.atan2(dc.x, -dc.y) - hd
+                o["view_yaw"] = -math.degrees(math.atan2(math.sin(rel), math.cos(rel)))
+                # hat_bounce: the toque puff trails the head bob by 2 frames (design units, + = down)
+                self.bobs[f] = float(q.get("bob", 0.0))
+                o["hat_bounce"] = (self.bobs.get(f - 2, self.bobs[f]) - self.bobs[f]) / 0.00216
+                sprite = "billboard360"      # audit(): a billboard never shows its edge (no EDGE)
             self.pick_card(fr, f, {**q, "o": o}, light)
-            self.track[fr] = (sid, "front", (at.x, at.y), body + math.radians(chest) + math.radians(head))
+            self.track[fr] = (sid, sprite, (at.x, at.y), body + math.radians(chest) + math.radians(head))
         g = q.get("grip")
         if g and not any(x[1] == g["hand"] and x[2] == g["prop"] for x in self.grips):
             self.grips.append((fr, int(g["hand"]), g["prop"]))
 
     def finish(self):
         super().finish()
+        frames = [fr for fr in self.shown]
+        if frames and hasattr(self.rc, "bake_cloth_followthrough"):
+            # the neckerchief tails, the hat puff and the apron hem follow the body 2-3 frames late (spec v2 V02)
+            dev = self.rc.bake_cloth_followthrough(self.body, min(frames), max(frames))
+            log(f"{self.cid}: vải đung đưa trễ nhịp: " + ", ".join(f"{k} tối đa {max(v):.1f}°" for k, v in dev.items() if v))
 
 
 def key_light(sc):
@@ -420,11 +507,19 @@ def framing(sc, cam, people, frames, out, focus_of=lambda fr: None):
     return issues
 
 
-def fit_shots(sc, rc, people, frame_shot, focus_of=lambda fr: None):
+WALL_GAP = 0.15     # fit_shots stops a backing camera this far in front of a wall
+
+
+def fit_shots(sc, rc, people, frame_shot, focus_of=lambda fr: None, no_fit=(), glide_info=None):
     """three.js frame() guaranteed the subject fits; hand-placed Blender cameras do not. Per shot, dolly the camera
     back along its own view axis by the smallest factor (up to camkit.FIT_MAX) that keeps every SUBJ- object and every
     visible character's head inside the safe frame on sampled frames; the cards are turned to the new camera.
+    (spec v2 V04) A shot in `no_fit` (noFit: true, or its CAM's custom prop nofit) is never dollied: a macro framed
+    tight on purpose keeps its size. glide_info = {frame: (previous shot id, w)}: the frames of a glide from the previous
+    shot take the factor interpolated from that shot's to this shot's by the glide's own curve w, so nothing jumps at
+    the joins of a glide chain; they are not sampled for this shot's fit (the camera is still on its way).
     Returns {shot id: factor (1.0 = untouched) or None (could not fit)}."""
+    glide_info = glide_info or {}
     view = bpy.context.view_layer
     tagged = [ob for ob in sc.objects if ob.type == "MESH" and (ob.name.startswith("SUBJ-") or ob.get("subject"))]
     by_shot = {}
@@ -434,9 +529,27 @@ def fit_shots(sc, rc, people, frame_shot, focus_of=lambda fr: None):
         sc.frame_set(fr)
         q = rc.rotation_quaternion.copy()
         return rc.location.copy(), q @ Vector((0.0, 0.0, -1.0)), (rc.data.dof.focus_distance if rc.data.dof.focus_distance > 0.05 else 3.0)
+    def back_off(loc, fwd, want):
+        """how far the camera may really back off along -fwd: never through a wall or a set piece (2026-11-29 gold
+        render: a 1.56x fit pushed the q03 -> q04 orbit through the kitchen wall); stops WALL_GAP in front of it"""
+        if want <= 0:
+            return 0.0
+        o, left = loc.copy(), want + WALL_GAP
+        for _ in range(6):                    # see-through things (steam, the sun shaft, glass) do not stop the camera
+            hit, hloc, _n, _i, hob, _m = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), o, -fwd, distance=left)
+            if not hit:
+                return want
+            if not any(k in hob.name.lower() for k in ("steam", "haze", "glow", "glass", "smoke")):
+                return min(want, max(0.0, (hloc - loc).length - WALL_GAP))
+            step = (hloc - o).length + 1e-3
+            o, left = o - fwd * step, left - step
+            if left <= 0:
+                return want
+        return want
+
     def ok_at(fr, f):
         loc, fwd, dist = state(fr)
-        rc.location = loc - fwd * dist * (f - 1.0)
+        rc.location = loc - fwd * back_off(loc, fwd, dist * (f - 1.0))
         view.update()
         subs = [ob for ob in tagged if not ob.hide_render and min(ob.matrix_world.to_scale()) > 1e-3]
         fo = focus_of(fr)
@@ -446,17 +559,31 @@ def fit_shots(sc, rc, people, frame_shot, focus_of=lambda fr: None):
         return camkit.subjects_ok(sc, rc, subs, ppl)
     out = {}
     for sid, frs in by_shot.items():
-        sample = sorted(set(frs[::4] + [frs[-1]]))
+        if sid in no_fit:
+            out[sid] = 1.0
+            continue
+        own = [fr for fr in frs if fr not in glide_info] or frs
+        sample = sorted(set(own[::4] + [own[-1]]))
         steps = [1.0 + 0.08 * i for i in range(int((camkit.FIT_MAX - 1.0) / 0.08) + 1)]
         f = next((x for x in steps if all(ok_at(fr, x) for fr in sample)), None)
         out[sid] = f
-        if not f or f <= 1.0:
+    for sid, frs in by_shot.items():
+        f = out.get(sid) or 1.0
+        glides = [fr for fr in frs if fr in glide_info]
+        if f <= 1.0 and not any((out.get(glide_info[fr][0]) or 1.0) > 1.0 for fr in glides):
             continue
         for fr in frs:
+            ff = f
+            if fr in glide_info:
+                prev, w = glide_info[fr]
+                ff = (out.get(prev) or 1.0) + (f - (out.get(prev) or 1.0)) * w
+            if ff <= 1.0:
+                continue
             loc, fwd, dist = state(fr)
-            rc.location = loc - fwd * dist * (f - 1.0)
+            back = back_off(loc, fwd, dist * (ff - 1.0))
+            rc.location = loc - fwd * back
             rc.keyframe_insert("location", frame=fr)
-            rc.data.dof.focus_distance = dist * f
+            rc.data.dof.focus_distance = dist + back
             rc.data.keyframe_insert("dof.focus_distance", frame=fr)
             view.update()
             # the cards keep their per-shot angle (Cast.card_yaw): the camera only backs off along its own view axis,
@@ -495,16 +622,25 @@ def apply_grips(sc, people, frame_shot, contact_fr):
 
 
 def _box2d(sc, cam, ob):
-    """projected bounding box of an object in the frame: [x0, y0, x1, y1], fractions, y from the TOP (image rows)"""
-    pts = [world_to_camera_view(sc, cam, ob.matrix_world @ Vector(c)) for c in ob.bound_box]
-    pts = [q for q in pts if q.z > 0]
-    if len(pts) < 8:
+    """projected box of an object in the frame: [x0, y0, x1, y1], fractions, y from the TOP (image rows). From the mesh's
+    own vertices when it has at most 20 000 (2026-11-29: the 8 corners of a round pan's 3D box project well outside the
+    pan, so the contact-shadow ring of check C5 sampled the stove body instead of the edge of the pan); else the box corners"""
+    corners = [world_to_camera_view(sc, cam, ob.matrix_world @ Vector(c)) for c in ob.bound_box]
+    if len([q for q in corners if q.z > 0]) < 8:
         return None
+    pts = corners
+    if ob.type == "MESH" and 0 < len(ob.data.vertices) <= 20000:
+        mw = ob.matrix_world
+        vs = [world_to_camera_view(sc, cam, mw @ v.co) for v in ob.data.vertices]
+        if all(q.z > 0 for q in vs):
+            pts = vs
     return [round(min(q.x for q in pts), 4), round(1 - max(q.y for q in pts), 4), round(max(q.x for q in pts), 4), round(1 - min(q.y for q in pts), 4)]
 
 
 def _container(sc, fo):
-    """the vessel the focus sits in or on (pan, bowl, plate): the widest set mesh under it, smaller than 1 m across"""
+    """the vessel the focus sits in or on (pan, bowl, plate): the widest set mesh round it, smaller than 1 m across,
+    whose height range holds the food (2026-11-29: "under it" picked the clay stove under the pan for the batter, so the
+    contact-shadow check C5 looked round the stove instead of round the pan the batter is in)"""
     c = sum((fo.matrix_world @ Vector(k) for k in fo.bound_box), Vector()) / 8
     zt = max((fo.matrix_world @ Vector(k)).z for k in fo.bound_box)
     best, area = None, 0.0
@@ -516,7 +652,8 @@ def _container(sc, fo):
         y0, y1 = min(q.y for q in pts), max(q.y for q in pts)
         z0, z1 = min(q.z for q in pts), max(q.z for q in pts)
         a = (x1 - x0) * (y1 - y0)
-        if x0 <= c.x <= x1 and y0 <= c.y <= y1 and z0 <= zt + 0.02 and z1 >= zt - 0.12 and a < 1.0 and a > area:
+        # a vessel holds the food: the food's centre lies within its height and its walls rise to the food's top
+        if x0 <= c.x <= x1 and y0 <= c.y <= y1 and z0 <= c.z + 0.01 and z1 >= zt - 0.002 and a < 1.0 and a > area:
             best, area = ob, a
     return best
 
@@ -591,20 +728,29 @@ def write_track(sc, cam, people, frame_shot, shots_by_id, out):
 AUDIT_CODES = ("PITCH", "OCCLUDED", "MIN_DIST", "DISTORT", "CAM_JUMP", "EDGE", "SLIDE", "SPRITE_SWITCH")
 
 
-def audit(sc, rc, people, frame_shot, frame_cam, out, fps=30):
+def audit(sc, rc, people, frame_shot, frame_cam, out, fps=30, glide_frames=()):
     """camcheck for Blender (src/core/direct.ts RULES): elevation over a visible character's head (warn past 12
     degrees, 18 for drama set-ups, error past 20), a big card near the frame edge under a wide lens (DISTORT), a
     camera that jumps between two frames of the same shot (CAM_JUMP), and the three flat-card rules (2026-11-29 spec
     T05): EDGE (card turned more than 12 degrees from the lens), SLIDE (a front drawing moving over 0.15 m/s),
     SPRITE_SWITCH (front <-> side inside one shot). Writes camera_audit.json = {checks: {code: counts}, issues: [...]}."""
-    rows, prev = [], None
+    rows, prev, prev_ang = [], None, None
     for fr in sorted(frame_shot):
         sc.frame_set(fr)
         pos, fwd = rc.matrix_world.translation.copy(), (rc.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0)))
-        if prev and prev[0] == frame_shot[fr]:
+        # CAM_JUMP: within one shot, and across the join of a glide (spec v2 V04): on glide frames the camera may turn up
+        # to GLIDE_JUMP_DEG per frame and change that turn by up to GLIDE_ACCEL_DEG per frame (a smooth rush, not a jump)
+        if prev and (prev[0] == frame_shot[fr] or fr in glide_frames):
             ang = math.degrees(prev[1].angle(fwd, 0.0))
-            if ang > camkit.JUMP_DEG:
+            if fr in glide_frames:
+                acc = abs(ang - prev_ang) if prev_ang is not None else 0.0
+                if ang > camkit.GLIDE_JUMP_DEG or acc > camkit.GLIDE_ACCEL_DEG:
+                    rows.append({"fr": fr, "level": "warn", "code": "CAM_JUMP", "who": frame_shot[fr], "value": round(max(ang, acc), 1)})
+            elif ang > camkit.JUMP_DEG:
                 rows.append({"fr": fr, "level": "warn", "code": "CAM_JUMP", "who": frame_shot[fr], "value": round(ang, 1)})
+            prev_ang = ang
+        else:
+            prev_ang = None
         prev = (frame_shot[fr], fwd)
         chars, drama = frame_cam.get(fr, (True, False))
         if not chars:
@@ -639,7 +785,7 @@ def audit(sc, rc, people, frame_shot, frame_cam, out, fps=30):
             # EDGE (direct.ts RULES.edgeDeg): the card's front (-Y of CAST-) more than EDGE_DEG away from the lens,
             # seen from above: the paper starts to show its edge
             tr = c.track.get(fr)
-            if tr is not None:
+            if tr is not None and tr[1] != "billboard360":     # a Z-billboard head always faces the lens (spec v2.1)
                 yaw = tr[3]
                 front = Vector((math.sin(yaw), -math.cos(yaw), 0.0))
                 to_cam = Vector((pos.x - base.x, pos.y - base.y, 0.0))
@@ -648,8 +794,9 @@ def audit(sc, rc, people, frame_shot, frame_cam, out, fps=30):
                     if edge > camkit.EDGE_DEG:
                         rows.append({"fr": fr, "level": "error", "code": "EDGE", "who": c.cid, "value": round(edge, 1)})
                 # SLIDE: a front drawing that moves over the floor faster than SLIDE_MS (its feet would skate)
+            if tr is not None:
                 prev_tr = c.track.get(fr - 1)
-                if tr[1] == "front" and prev_tr is not None and prev_tr[0] == tr[0]:
+                if tr[1] in ("front", "billboard360") and prev_tr is not None and prev_tr[0] == tr[0]:
                     speed = math.hypot(tr[2][0] - prev_tr[2][0], tr[2][1] - prev_tr[2][1]) * fps
                     if speed > camkit.SLIDE_MS:
                         rows.append({"fr": fr, "level": "error", "code": "SLIDE", "who": c.cid, "value": round(speed, 2)})
@@ -747,13 +894,14 @@ def main():
         for entry in getattr(mod, "CAST", []):
             cid, who, v = entry[:3]
             kind = o.get("rig") or ("chef" if cid in rig_ids else (entry[3] if len(entry) > 3 else "card"))
-            people[cid] = {"3d": Rig, "chef": ChefCast}.get(kind, Cast)(cid, who, v, coll)
+            people[cid] = {"chef": ChefCast}.get(kind, Cast)(cid, who, v, coll)
             people[cid].mark = marks.get(cid)
     frame_shot, frame_cam = {}, {}
     # contact frame of each shot as a render frame of this segment (Child Of grips switch on there)
     contact_fr = {s["id"]: s["contact"]["frame"] - base + 1 for s in shots if s.get("contact")}
     focus_names = {s["id"]: s["focus"] for s in shots if s.get("focus")}
     pending = []          # (render frame, timeline frame, shot id, poses, camera position): cards are placed after the loop
+    glide_frames, glide_info, last_state = set(), {}, {}    # spec v2 V04: frames of a camera glide, their blend, each shot's last camera
     for f in range(a, b):
         # past the story: the last shot carries on; before it (dissolve pre-handle): the first shot on its first frame
         s = next((x for x in shots if x["a"] <= f < x["b"]), shots[0] if f < shots[0]["a"] else shots[-1])
@@ -763,6 +911,7 @@ def main():
         p = span[0] + (span[1] - span[0]) * u if span else u
         fr = f - base + 1
         c_from, c_to, ease = cam_spec(s["camera"], cams)
+        cp = cam_path(s["camera"], cams)
         A, B = cams.get(c_from), cams.get(c_to)
         if A is None or B is None:
             raise SystemExit(f"shot {s['id']}: camera {c_from}/{c_to} is not in {scene_id}.blend (have: {', '.join(sorted(cams))})")
@@ -771,12 +920,22 @@ def main():
             # "hold": ease in over settleFrames with no jolt, then a locked camera for the rest of the shot
             uc = min(1.0, lf / max(1, int(hold["settleFrames"])))
             k = EASE["smoother"](uc)
+        elif cp["glide"]:
+            # hold -> glide -> settle inside one shot (spec v2 V04 mode A): still before u0, the move between u0 and u1
+            u0, u1 = float(cp["glide"][0]), float(cp["glide"][1])
+            uw = min(1.0, max(0.0, (u - u0) / max(1e-6, u1 - u0)))
+            k = EASE.get(ease if ease in ("glide", "whip") else "glide")(uw)
+            if 0.0 < uw < 1.0:
+                glide_frames.add(fr)
         else:
             k = EASE.get(ease, EASE["smooth"])(u)
         la, qa_, _ = A.matrix_world.decompose()
         lb, qb, _ = B.matrix_world.decompose()
-        rc.location = la.lerp(lb, k)
-        rc.rotation_quaternion = qa_.slerp(qb, k)
+        orbit_path = s.get("orbitPath")
+        via = cp["via"].matrix_world.translation.copy() if cp["via"] is not None else None
+        rc.location = path_point(la, lb, k, via, orbit_path if A is not B else None)
+        aim = lambda cam, q, l: l + (q @ Vector((0.0, 0.0, -1.0))) * (cam.data.dof.focus_distance if cam.data.dof.focus_distance > 0.05 else 2.0)
+        rc.rotation_quaternion = path_rot(qa_, qb, aim(A, qa_, la), aim(B, qb, lb), rc.location, k, (via is not None or orbit_path is not None) and A is not B)
         if people and A.get("chars", True):
             rc.rotation_quaternion = camkit.level(rc.rotation_quaternion)     # flat cards: never a rolled camera
         frame_shot[fr] = s["id"]
@@ -812,6 +971,30 @@ def main():
             rc.location = piv + rel
             rc.rotation_quaternion = (piv - rc.location).to_track_quat("-Z", "Y")
             rc.data.dof.focus_distance = rel.length
+        # a glide from the previous shot (spec v2 V04 mode B, v2.1 chains): the first glideSec of this shot flies from where
+        # the previous shot really ended (position, turn, lens, focus, f-stop) to this shot's own camera, which carries on
+        # with its own move; straight, via a CAM or round an orbit centre; "whip" for glides of WHIP_SEC or less
+        prev_sid = shots[shots.index(s) - 1]["id"] if shots.index(s) > 0 else None
+        if s.get("transition") == "glide" and prev_sid in last_state and f >= s["a"]:
+            gsec = min(GLIDE_MAX, max(GLIDE_MIN, float(s.get("glideSec") or GLIDE_SEC)))
+            n = max(2, round(gsec * fps))
+            if lf < n:
+                E = last_state[prev_sid]
+                w = EASE["whip" if gsec <= WHIP_SEC else "glide"]((lf + 1) / n)
+                tgt = (rc.location.copy(), rc.rotation_quaternion.copy(), rc.data.lens, rc.data.dof.focus_distance, rc.data.dof.aperture_fstop)
+                pos = path_point(E[0], tgt[0], w, via, orbit_path)
+                aim_e = E[0] + (E[1] @ Vector((0.0, 0.0, -1.0))) * E[3]
+                aim_t = tgt[0] + (tgt[1] @ Vector((0.0, 0.0, -1.0))) * tgt[3]
+                rc.location = pos
+                rc.rotation_quaternion = path_rot(E[1], tgt[1], aim_e, aim_t, pos, w, True)
+                if people and A.get("chars", True):
+                    rc.rotation_quaternion = camkit.level(rc.rotation_quaternion)
+                rc.data.lens = E[2] + (tgt[2] - E[2]) * w
+                rc.data.dof.focus_distance = E[3] + (tgt[3] - E[3]) * w
+                rc.data.dof.aperture_fstop = E[4] + (tgt[4] - E[4]) * w
+                glide_frames.add(fr)
+                glide_info[fr] = (prev_sid, w)
+        last_state[s["id"]] = (rc.location.copy(), rc.rotation_quaternion.copy(), rc.data.lens, rc.data.dof.focus_distance, rc.data.dof.aperture_fstop)
         for key in ("location", "rotation_quaternion"):
             rc.keyframe_insert(key, frame=fr)
         for key in ("lens", "dof.focus_distance", "dof.aperture_fstop"):
@@ -837,6 +1020,12 @@ def main():
     ref_of = {sid: v[len(v) // 2] for sid, v in cams_of.items()}
     key = key_light(sc)
     log(f"đèn key cho bóng lưỡi liềm trên thẻ: {key.name if key else 'không có'}")
+    chefs = [c for c in people.values() if isinstance(c, ChefCast)]
+    if chefs:
+        # the 3D cook's 2-step toon is lit where it gets >= half the key light: its lit side follows the key (spec v2 V01)
+        mk = chefs[0].mark.translation if chefs[0].mark is not None else Vector((0.0, 0.0, 0.0))
+        lv = chefs[0].rc.key_level(key, mk + Vector((0.0, 0.0, chefs[0].head)))
+        log(f"bóng cel 2 bậc của nhân vật 3D theo đèn key: mức key {lv:.2f}, sáng khi >= {chefs[0].rc.TOON_KEY_SHARE:.0%} ({chefs[0].rc.set_key_level(lv)} chất liệu)")
     sides = {}
     for fr_, f_, sid, poses, cp, cq, night in pending:
         for cid, c in people.items():
@@ -845,6 +1034,7 @@ def main():
             ks = key_side(key, cq, head)
             if q:
                 sides.setdefault(sid, []).append(ks)
+            c.cam_q = cq                      # this frame's camera turn (ChefCast hides a big head card cut by the frame edge)
             c.show(fr_, f_, q, cp, sid, ref_of[sid], (ks, 1.0 if night else 0.0))
     if sides:
         log("hướng đèn key trên thẻ (key_side, -1 trái .. +1 phải): " + ", ".join(f"{k} {sum(v) / len(v):+.2f}" for k, v in sides.items()))
@@ -873,13 +1063,22 @@ def main():
     sc.eevee.taa_render_samples = samples
     sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = tl["width"], tl["height"], pct
     if o.get("nofit") != "1":
-        fits = fit_shots(sc, rc, people, frame_shot, focus_of)
+        no_fit = {x["id"] for x in shots if x.get("noFit") or cam_spec(x["camera"], cams)[0] in cams and cams[cam_spec(x["camera"], cams)[0]].get("nofit")}
+        fits = fit_shots(sc, rc, people, frame_shot, focus_of, no_fit, glide_info)
         for sid, f in fits.items():
             if f is None:
                 log(f"CHÚ Ý khung hình: shot {sid}: lùi máy tới {camkit.FIT_MAX:.1f} lần vẫn chưa giữ được món hoặc đầu nhân vật trong khung; sửa máy trong bối cảnh")
             elif f > 1.0:
                 log(f"shot {sid}: máy lùi {f:.2f} lần để giữ món và đầu nhân vật trong khung")
-    aud = audit(sc, rc, people, frame_shot, frame_cam, out, fps)
+    aud = audit(sc, rc, people, frame_shot, frame_cam, out, fps, glide_frames)
+    if glide_frames:
+        # motion blur on the glide frames only (spec v2 V04): shutter GLIDE_SHUTTER there, 0 on every other frame so the
+        # ink stays sharp on holds, landings and macros
+        sc.render.use_motion_blur = True
+        for fr in sorted(frame_shot):
+            sc.render.motion_blur_shutter = GLIDE_SHUTTER if fr in glide_frames else 0.0
+            sc.keyframe_insert('render.motion_blur_shutter', frame=fr)
+        log(f"lướt máy: {len(glide_frames)} khung có motion blur {GLIDE_SHUTTER}, các khung khác 0")
     for g in write_track(sc, rc, people, frame_shot, {s["id"]: s for s in shots}, out):
         log(f"đo cầm nắm: {g['cid']} tay {g['hand']} cách {g['prop']} {g['distAtGrip']} m lúc bắt đầu cầm, tối đa {g['distMaxAfter']} m sau đó ({g['frames']} khung)")
     errs = [x for x in aud if x["level"] == "error"]
@@ -899,7 +1098,8 @@ def main():
     sc.frame_set(sc.frame_start)
     if look_mode != "none":
         import look
-        look.apply(sc, tl["height"], look_mode, shots=[(s["a"] - base + 1, s["b"] - base, s.get("focus")) for s in shots])
+        look.apply(sc, tl["height"], look_mode, shots=[(s["a"] - base + 1, s["b"] - base, s.get("focus")) for s in shots],
+                   cast=o.get("cast-lights") == "1")      # character-only lights: off unless asked (spec v2 V01)
     sc.frame_set(sc.frame_start)
     force_colour(sc)
     log(f"{scene_id}: {seg['id']} khung {a}-{b - 1}, {len(people)} nhân vật, {sum(len(c.cards) for c in people.values())} thẻ tư thế, {quality}")

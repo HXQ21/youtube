@@ -4,7 +4,7 @@
 //   node scripts/film.mjs guide    --episode <slug> [--segment s01] [--quality draft|preview|final] [--look ink|toon|none] [--frames a-b]
 //                                   Blender render of each segment from blender/sets/<scene>.blend -> out/<slug>/<format>/guide/sNN.mp4
 //                                   final = the picture of the film (ink lines on the set; --look toon adds cel bands)
-//                                   [--rig card|3d] forces every character to the flat card or the hybrid 3D rig (blender/rig25.py)
+//                                   [--rig card|chef] forces every character to the flat card or the 3D cook (blender/rig_chef.py)
 //   node scripts/film.mjs check    --episode <slug> [--segment s01]         measure the 2026-11-28 plan's requirements on the render
 //                                   (scripts/qa/req_check.py: camera hold, grip distance, reaction, food light, contact sound)
 // Retired 2026-11-26 (kept, not in the flow): ai / approve, Seedance 2.0 Mini on Dreamina.
@@ -47,7 +47,10 @@ const castRefs = (cast) => {
  *  made from the old guide are flagged for another look (the cut is the same, the picture may not be) */
 const setVersion = (scene) => {
   const h = crypto.createHash("sha1");
-  for (const f of [path.join(SETS, `${scene}.blend`), path.join(SETS, `${scene}.py`), path.join(ROOT, "blender", "shot.py"), path.join(ROOT, "blender", "look.py")]) if (fs.existsSync(f)) h.update(fs.readFileSync(f));
+  // (spec v2 V05, F1) also the character and shader code: a change to the cook, the cards or the camera kit makes old clips stale
+  const B = (...p) => path.join(ROOT, "blender", ...p);
+  for (const f of [path.join(SETS, `${scene}.blend`), path.join(SETS, `${scene}.py`), B("shot.py"), B("look.py"), B("kit.py"), B("rig_chef.py"), B("camkit.py"),
+    B("draw", "brand.py"), B("draw", "people.py"), B("draw", "roundrick.py")]) if (fs.existsSync(f)) h.update(fs.readFileSync(f));
   return h.digest("hex").slice(0, 12);
 };
 const probeSec = (f) => { const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }); return Number(r.stdout.trim()) || 0; };
@@ -76,6 +79,9 @@ const segments = () => {
   const total = s.reduce((n, g) => n + g.genSec, 0);
   console.log(`${s.length} đoạn dựng Blender, tổng ${+total.toFixed(2)}s (phim ${c.tl.durationSec}s) -> ${rel(c.segFile)}`);
   for (const g of s) console.log(`  ${g.id}  ${g.scene.padEnd(10)} ${(g.a / c.tl.fps).toFixed(2)}–${(g.b / c.tl.fps).toFixed(2)}s  ${g.sec}s -> tạo ${g.genSec}s  shot ${g.shots.join(",")}${g.pre || g.post ? `  (dư dissolve: ${g.pre} khung trước, ${g.post} khung sau)` : ""}`);
+  for (const n of s.flatMap((g) => g.notes ?? [])) console.log(`CHÚ Ý ${n}`);
+  const glides = c.tl.shots.filter((x) => x.transition === "glide").map((x) => x.id);
+  if (glides.length) console.log(`lướt máy liền mạch (không cắt) vào: ${glides.join(", ")}`);
   const missing = [...new Set(s.map((g) => g.scene))].filter((sc) => !fs.existsSync(path.join(SETS, `${sc}.blend`)));
   if (missing.length) console.log(`Bối cảnh Blender chưa có: ${missing.map((m) => `blender/sets/${m}.blend`).join(", ")}`);
 };

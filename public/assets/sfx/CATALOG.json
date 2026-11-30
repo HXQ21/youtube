@@ -1,30 +1,205 @@
 {
-  "about": "Real recorded sound effects for scripts/audio/mix.py (2026-11-29 spec T06). Put <name>.wav (or variants <name>_01.wav, <name>_02.wav ...) next to this file; mix.py uses them before its synthesized fallback. Only CC0 recordings: fill license, source (page URL) and author for every file you add. kind: one = a single hit at the event frame; loop = repeated with crossfades for the event's durSec. gainDb: default level in the mix (an event's own gainDb adds to it).",
-  "sounds": {
-    "sizzle_hit":   { "kind": "one",  "gainDb": 0,   "use": "batter or food hitting a hot pan (the contact frame)", "license": "CC0", "source": null, "author": null },
-    "sizzle_drop":  { "kind": "one",  "gainDb": -2,  "use": "shrimp or meat dropped into hot oil", "license": "CC0", "source": null, "author": null },
-    "pour_batter":  { "kind": "one",  "gainDb": -6,  "use": "thin batter poured from a ladle", "license": "CC0", "source": null, "author": null },
-    "lid_clack":    { "kind": "one",  "gainDb": -2,  "use": "a wooden lid set on a pan", "license": "CC0", "source": null, "author": null },
-    "chop":         { "kind": "one",  "gainDb": -3,  "use": "a knife through food into a cutting board", "license": "CC0", "source": null, "author": null },
-    "plate_set":    { "kind": "one",  "gainDb": -5,  "use": "a plate set down on a table", "license": "CC0", "source": null, "author": null },
-    "crisp_bite":   { "kind": "one",  "gainDb": -1,  "use": "a bite into a crisp crust", "license": "CC0", "source": null, "author": null },
-    "sizzle":       { "kind": "one",  "gainDb": -1,  "use": "older name: a hiss burst into a steady fry (prefer sizzle_hit + sizzle_loop)", "license": "CC0", "source": null, "author": null },
-    "pour":         { "kind": "one",  "gainDb": -6,  "use": "older name: a thick pour (prefer pour_batter)", "license": "CC0", "source": null, "author": null },
-    "crunch":       { "kind": "one",  "gainDb": 0,   "use": "flaky crust breaking", "license": "CC0", "source": null, "author": null },
-    "thump":        { "kind": "one",  "gainDb": -2,  "use": "dough dropped on a bench, a dull knock", "license": "CC0", "source": null, "author": null },
-    "roll":         { "kind": "one",  "gainDb": -6,  "use": "a rolling pin on dough", "license": "CC0", "source": null, "author": null },
-    "knife":        { "kind": "one",  "gainDb": -4,  "use": "a knife scrape or cut", "license": "CC0", "source": null, "author": null },
-    "bell":         { "kind": "one",  "gainDb": -9,  "use": "a shop door bell", "license": "CC0", "source": null, "author": null },
-    "page":         { "kind": "one",  "gainDb": -7,  "use": "a page turned", "license": "CC0", "source": null, "author": null },
-    "steam":        { "kind": "one",  "gainDb": -8,  "use": "a puff of steam", "license": "CC0", "source": null, "author": null },
-    "whoosh":       { "kind": "one",  "gainDb": -9,  "use": "a whip transition", "license": "CC0", "source": null, "author": null },
-    "sizzle_loop":  { "kind": "loop", "gainDb": -5,  "use": "a pan frying steadily", "license": "CC0", "source": null, "author": null },
-    "oil_heat":     { "kind": "loop", "gainDb": -9,  "use": "oil heating, light crackles", "license": "CC0", "source": null, "author": null },
-    "simmer":       { "kind": "loop", "gainDb": -9,  "use": "broth simmering", "license": "CC0", "source": null, "author": null },
-    "kitchen_room": { "kind": "loop", "gainDb": -13, "use": "a quiet kitchen room tone", "license": "CC0", "source": null, "author": null },
-    "fire":         { "kind": "loop", "gainDb": -9,  "use": "a wood or charcoal stove fire", "license": "CC0", "source": null, "author": null },
-    "street":       { "kind": "loop", "gainDb": -11, "use": "a town street", "license": "CC0", "source": null, "author": null },
-    "night":        { "kind": "loop", "gainDb": -10, "use": "night ambience", "license": "CC0", "source": null, "author": null },
-    "conveyor":     { "kind": "loop", "gainDb": -12, "use": "a factory line", "license": "CC0", "source": null, "author": null }
+ "about": "Real recorded sound effects for scripts/audio/mix.py (2026-11-29 spec T06). Put <name>.wav (or variants <name>_01.wav, <name>_02.wav ...) next to this file; mix.py uses them before its synthesized fallback. Only CC0 recordings: fill license, source (page URL) and author for every file you add. kind: one = a single hit at the event frame; loop = repeated with crossfades for the event's durSec. gainDb: default level in the mix (an event's own gainDb adds to it).",
+ "sounds": {
+  "sizzle_hit": {
+   "kind": "one",
+   "gainDb": 0,
+   "use": "batter or food hitting a hot pan (the contact frame)",
+   "license": "CC0",
+   "source": "https://freesound.org/s/117602/ (\"Crepe Making\"), HQ preview, cut 12.10-14.70 s",
+   "author": "mefrancis13"
+  },
+  "sizzle_drop": {
+   "kind": "one",
+   "gainDb": -2,
+   "use": "shrimp or meat dropped into hot oil",
+   "license": "CC0",
+   "source": "https://freesound.org/s/117602/ (\"Crepe Making\"), HQ preview, cut 41.950-43.350 s",
+   "author": "mefrancis13"
+  },
+  "pour_batter": {
+   "kind": "one",
+   "gainDb": -6,
+   "use": "thin batter poured from a ladle",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "lid_clack": {
+   "kind": "one",
+   "gainDb": -2,
+   "use": "a wooden lid set on a pan",
+   "license": "CC0",
+   "source": "https://freesound.org/s/698197/ (\"Cooking pot lid\"), HQ preview, cut 14.465-15.165 s",
+   "author": "Aurelon"
+  },
+  "chop": {
+   "kind": "one",
+   "gainDb": -3,
+   "use": "a knife through food into a cutting board",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "plate_set": {
+   "kind": "one",
+   "gainDb": -5,
+   "use": "a plate set down on a table",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "crisp_bite": {
+   "kind": "one",
+   "gainDb": -1,
+   "use": "a bite into a crisp crust",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "sizzle": {
+   "kind": "one",
+   "gainDb": -1,
+   "use": "older name: a hiss burst into a steady fry (prefer sizzle_hit + sizzle_loop)",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "pour": {
+   "kind": "one",
+   "gainDb": -6,
+   "use": "older name: a thick pour (prefer pour_batter)",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "crunch": {
+   "kind": "one",
+   "gainDb": 0,
+   "use": "flaky crust breaking",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "thump": {
+   "kind": "one",
+   "gainDb": -2,
+   "use": "dough dropped on a bench, a dull knock",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "roll": {
+   "kind": "one",
+   "gainDb": -6,
+   "use": "a rolling pin on dough",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "knife": {
+   "kind": "one",
+   "gainDb": -4,
+   "use": "a knife scrape or cut",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "bell": {
+   "kind": "one",
+   "gainDb": -9,
+   "use": "a shop door bell",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "page": {
+   "kind": "one",
+   "gainDb": -7,
+   "use": "a page turned",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "steam": {
+   "kind": "one",
+   "gainDb": -8,
+   "use": "a puff of steam",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "whoosh": {
+   "kind": "one",
+   "gainDb": -9,
+   "use": "a whip transition",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "sizzle_loop": {
+   "kind": "loop",
+   "gainDb": -5,
+   "use": "a pan frying steadily",
+   "license": "CC0",
+   "source": "https://freesound.org/s/571670/ (\"Frying in a pan\"), HQ preview, cut 32.00-41.50 s",
+   "author": "NachtmahrTV"
+  },
+  "oil_heat": {
+   "kind": "loop",
+   "gainDb": -9,
+   "use": "oil heating, light crackles",
+   "license": "CC0",
+   "source": "https://freesound.org/s/534484/ (\"pan fry1.wav\"), HQ preview, cut 33.50-35.90 s",
+   "author": "Vital_Sounds"
+  },
+  "simmer": {
+   "kind": "loop",
+   "gainDb": -9,
+   "use": "broth simmering",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "kitchen_room": {
+   "kind": "loop",
+   "gainDb": -13,
+   "use": "a quiet kitchen room tone",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "fire": {
+   "kind": "loop",
+   "gainDb": -9,
+   "use": "a wood or charcoal stove fire",
+   "license": "CC0",
+   "source": "https://freesound.org/s/770108/ (\"Fire - Chimney / Stove\"), HQ preview, cut 4.50-16.50 s",
+   "author": "Vrymaa"
+  },
+  "street": {
+   "kind": "loop",
+   "gainDb": -11,
+   "use": "a town street",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "night": {
+   "kind": "loop",
+   "gainDb": -10,
+   "use": "night ambience",
+   "license": "CC0",
+   "source": null,
+   "author": null
+  },
+  "conveyor": {
+   "kind": "loop",
+   "gainDb": -12,
+   "use": "a factory line",
+   "license": "CC0",
+   "source": null,
+   "author": null
   }
+ }
 }

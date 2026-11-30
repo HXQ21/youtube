@@ -1,0 +1,52 @@
+{
+ "checks": {
+  "PITCH": {
+   "errors": 0,
+   "warnings": 1
+  },
+  "OCCLUDED": {
+   "errors": 0,
+   "warnings": 0
+  },
+  "MIN_DIST": {
+   "errors": 0,
+   "warnings": 0
+  },
+  "DISTORT": {
+   "errors": 0,
+   "warnings": 1
+  },
+  "CAM_JUMP": {
+   "errors": 0,
+   "warnings": 0
+  },
+  "EDGE": {
+   "errors": 0,
+   "warnings": 0
+  },
+  "SLIDE": {
+   "errors": 0,
+   "warnings": 0
+  },
+  "SPRITE_SWITCH": {
+   "errors": 0,
+   "warnings": 0
+  }
+ },
+ "issues": [
+  {
+   "fr": 1,
+   "level": "warn",
+   "code": "PITCH",
+   "who": "cook",
+   "value": -15.5
+  },
+  {
+   "fr": 231,
+   "level": "warn",
+   "code": "DISTORT",
+   "who": "cook",
+   "value": 0.03
+  }
+ ]
+}
