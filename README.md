@@ -22,7 +22,7 @@ Thời lượng, tỷ lệ, kích thước, phụ đề và nhãn đều đổi 
 
 Thư mục `src/scenes/` và `src/videos/bridge/` là mã di sản của đường three.js. Chúng chỉ để tham khảo ý tưởng kỹ thuật (ví dụ `cardshade.ts`, `direct.ts`, `grade.ts`), không nằm trong đường dựng video.
 
-Quy tắc đạo diễn storyboard nằm ngay trong repo: [`prompts/storyboard-rules.md`](prompts/storyboard-rules.md). Mọi lệnh lập storyboard đọc tệp này. Bộ hướng dẫn chi tiết của kênh (`skill/cartoon-3d-short/huong-dan/`) và các lệnh `/mon-...` (`.claude/skills/`) không nằm trong repo git này; chúng chỉ có trên máy làm việc.
+Quy tắc đạo diễn storyboard nằm ngay trong repo: [`prompts/storyboard-rules.md`](prompts/storyboard-rules.md). Mọi lệnh lập storyboard đọc tệp này. Quy tắc mỹ thuật và chống lỗi lặp lại: [`prompts/visual-style-rules.md`](prompts/visual-style-rules.md). Mẫu khởi động món mới (brief 10 dòng và checklist 6 bước): [`prompts/new-dish-template.md`](prompts/new-dish-template.md). Bộ hướng dẫn chi tiết của kênh (`skill/cartoon-3d-short/huong-dan/`) và các lệnh `/mon-...` (`.claude/skills/`) không nằm trong repo git này; chúng chỉ có trên máy làm việc.
 
 ## 1. Kiểm tra môi trường
 
@@ -112,6 +112,8 @@ scripts/qa/qa_stream.py   QA đọc video theo luồng      scripts/qa/pace.py  
 blender/                  shot.py, kit.py, look.py, camkit.py, draw/ (nhân vật), sets/<cảnh>.blend + .py
 src/edit/                 FoodAssembly: ghép hình Blender, chuyển cảnh, phụ đề, nhãn
 prompts/storyboard-rules.md   quy tắc đạo diễn storyboard
+prompts/visual-style-rules.md quy tắc mỹ thuật roundrick, chống chớp nền, chống trùng lặp bối cảnh
+prompts/new-dish-template.md  brief 10 dòng + checklist 6 bước cho món mới
 public/assets/            model 3D (xem asset-manifest.json)
 --- di sản three.js (không dùng cho hình cuối) ---
 scripts/scene-still.mjs, src/core/ (Episode.tsx, stage.ts), src/scenes/, src/videos/bridge/
@@ -192,7 +194,7 @@ Tất cả khai báo trong `storyboard.json`, không sửa mã:
 - **Góc máy**: tên góc là các camera `CAM-<tên>` của bối cảnh Blender. Di chuyển máy giữa hai góc: `"camera": { "from": "door", "to": "face", "ease": "out" }`; một tên `X` tự đi tới `CAM-XEnd` khi bối cảnh có camera đó.
 - **Cắt theo từ**: shot bắt đầu ở một từ của lời dẫn bằng `"at": { "segment": "t04", "word": "Danger," }` (thêm `occurrence` nếu từ lặp lại). Shot ngắn nhất 0,3 giây.
 - **Hành động liền mạch qua nhiều lần cắt**: `"params": { "span": [0, 0.45] }` rồi `[0.45, 1]` ở shot kế để động tác (gấp bột, nướng) chạy tiếp thay vì bắt đầu lại.
-- **Chuyển cảnh**: `"transition": "cut" | "dip" | "whip" | "dissolve"` (whip = quét ngang nhòe 4 khung).
+- **Chuyển cảnh**: `"transition": "cut" | "dip" | "whip" | "dissolve" | "glide"` (whip = quét ngang nhòe 4 khung; glide = máy lướt liền mạch từ khung cuối của shot trước, `glideSec` 0,25–0,8, cùng bối cảnh; xem `prompts/storyboard-rules.md`).
 - **Tiêu điểm, máy đứng yên, điểm chạm** (đường B, quy tắc ở `huong-dan/03-goc-quay.md` mục 8):
   - `"focus": "FOOD-batter"`: một tiêu điểm của shot.
   - `"cameraBehavior": "hold"`: đẩy vào trong `settleFrames` (mặc định 9) rồi đứng yên ít nhất `holdFrames` (mặc định 30).

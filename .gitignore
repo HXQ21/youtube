@@ -23,7 +23,12 @@ public/_blender
 data/claude-thread.json
 
 __pycache__/
+*.pyc
 public/_film/
+
+# Không commit video test trung gian vào docs/ (prompts/visual-style-rules.md mục 9): docs/ chỉ giữ báo cáo .md/.json và
+# ảnh .jpg nhẹ. Các video bằng chứng cũ đã track vẫn giữ; muốn thêm một video thật cần thiết: git add -f
+docs/**/*.mp4
 
 # Blender auto-backups
 *.blend1
