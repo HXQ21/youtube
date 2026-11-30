@@ -1,0 +1,76 @@
+{
+ "fingerprint": "8e59a69087619cfd",
+ "durationSec": 11.467,
+ "videoSec": 11.467,
+ "sampleRate": 48000,
+ "channels": 2,
+ "integratedLUFS": -14.0,
+ "truePeakDb": -2.8,
+ "targetLUFS": -14.0,
+ "ceilingDbTP": -1,
+ "hasVoice": true,
+ "music": "synthesized bed (not period music)",
+ "musicGainDb": -20,
+ "duckDb": -13.1,
+ "underVoiceTargetDb": -20,
+ "musicUnderVoiceDb": -19.0,
+ "sfxCount": 6,
+ "sfxSynth": [],
+ "sfx": [
+  {
+   "name": "fire",
+   "sec": 0.1333,
+   "frame": 4,
+   "trigger": "word",
+   "file": null,
+   "source": "file: public/assets/sfx/fire.wav"
+  },
+  {
+   "name": "oil_heat",
+   "sec": 0.1333,
+   "frame": 4,
+   "trigger": "word",
+   "file": null,
+   "source": "file: public/assets/sfx/oil_heat.wav"
+  },
+  {
+   "name": "sizzle_hit",
+   "sec": 2.2667,
+   "frame": 68,
+   "trigger": "contact",
+   "file": null,
+   "source": "file: public/assets/sfx/sizzle_hit.wav"
+  },
+  {
+   "name": "sizzle_loop",
+   "sec": 2.2667,
+   "frame": 68,
+   "trigger": "contact",
+   "file": null,
+   "source": "file: public/assets/sfx/sizzle_loop.wav",
+   "lowpassHz": 1800,
+   "lowpassAtSec": 7.433
+  },
+  {
+   "name": "sizzle_drop",
+   "sec": 6.4333,
+   "frame": 193,
+   "trigger": "contact",
+   "file": null,
+   "source": "file: public/assets/sfx/sizzle_drop.wav"
+  },
+  {
+   "name": "lid_clack",
+   "sec": 9.7,
+   "frame": 291,
+   "trigger": "contact",
+   "file": null,
+   "source": "file: public/assets/sfx/lid_clack.wav"
+  }
+ ],
+ "stems": [
+  "voice.wav",
+  "music.wav",
+  "sfx.wav"
+ ]
+}

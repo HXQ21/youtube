@@ -1,0 +1,36 @@
+{
+ "who": "chef",
+ "cases": {
+  "day_left": {
+   "key_side": -0.866,
+   "night": 0,
+   "skinPx": 285042,
+   "faceV": 0.963,
+   "leftLuma": 0.967,
+   "rightLuma": 0.87,
+   "png": "D:/AI repo/Youtube/video-output/_checks/phase1\\card_day_left.png"
+  },
+  "day_right": {
+   "key_side": 0.866,
+   "night": 0,
+   "skinPx": 285044,
+   "faceV": 0.964,
+   "leftLuma": 0.912,
+   "rightLuma": 0.95,
+   "png": "D:/AI repo/Youtube/video-output/_checks/phase1\\card_day_right.png"
+  },
+  "night": {
+   "key_side": -0.866,
+   "night": 1,
+   "skinPx": 284771,
+   "faceV": 0.945,
+   "leftLuma": 0.917,
+   "rightLuma": 0.699,
+   "png": "D:/AI repo/Youtube/video-output/_checks/phase1\\card_night.png"
+  }
+ },
+ "crescent_right_when_key_left": true,
+ "crescent_left_when_key_right": true,
+ "night_face_clean": true,
+ "pass": true
+}

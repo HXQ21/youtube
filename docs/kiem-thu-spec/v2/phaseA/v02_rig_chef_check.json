@@ -1,0 +1,29 @@
+{
+ "frames": 144,
+ "max_hand_to_grip_m": 2e-05,
+ "frames_over_5mm": 0,
+ "head_nod_mm_at_bob_0.015": 14.89,
+ "body_top_forward_mm_at_lean_20": 65.1,
+ "cloth_lag_frames": {
+  "Neck_Tail.R": 2,
+  "Neck_Tail.L": 3,
+  "Hat_Puff": 3,
+  "Apron_Hem": 3
+ },
+ "cloth_max_deg": {
+  "Neck_Tail.R": 20.86,
+  "Neck_Tail.L": 20.89,
+  "Hat_Puff": 1.66,
+  "Apron_Hem": 6.78
+ },
+ "decal_offset_mm_max": 0.0,
+ "inside_body": 0,
+ "inside_examples": [],
+ "stills": {
+  "front": "rig_front.png",
+  "q34_ladle": "rig_q34_ladle.png",
+  "turn25": "rig_turn25.png",
+  "side_lean": "rig_side_lean.png"
+ },
+ "pass": true
+}

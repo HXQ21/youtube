@@ -1,0 +1,147 @@
+{
+ "chapters": [
+  {
+   "id": "gold",
+   "title": "Bánh xèo golden scene"
+  }
+ ],
+ "shots": [
+  {
+   "id": "q01",
+   "scene": "kitchen_banhxeo",
+   "from": "t01",
+   "camera": "hero_stove",
+   "pace": "hook",
+   "focus": "PROP-ladle",
+   "events": [
+    {
+     "type": "sfx",
+     "name": "fire",
+     "at": {
+      "segment": "t01",
+      "offsetSec": 0.0
+     },
+     "gainDb": -5,
+     "durSec": 11.6
+    },
+    {
+     "type": "sfx",
+     "name": "oil_heat",
+     "at": {
+      "segment": "t01",
+      "offsetSec": 0.0
+     },
+     "gainDb": -7,
+     "durSec": 1.9
+    },
+    {
+     "type": "action",
+     "name": "lift",
+     "at": {
+      "segment": "t01",
+      "offsetSec": 0.7
+     }
+    }
+   ],
+   "note": "mục_đích_cắt: mở giữa hành động: muôi bột lấy đà trên chảo nóng; người: đầu bếp tay trái giữ cán chảo, tay phải nhấc muôi đồng; món: bột vàng nghệ đầy muôi -> chớm tràn vành muôi; chảo gang bốc khói mỏng; máy: 3/4 trung cảnh, fov 52, thấp -5°, push 0.03, side 0; sáng: nắng chiều xiên qua cửa sổ trái + lửa bếp cam dưới chảo; tường bếp tối; tiếng: lửa rì rầm + dầu lách tách từ f0"
+  },
+  {
+   "id": "q02",
+   "scene": "kitchen_banhxeo",
+   "at": {
+    "segment": "t02",
+    "word": "Sizzle.",
+    "offsetSec": -0.35
+   },
+   "camera": "pan_macro",
+   "pace": "process",
+   "static": true,
+   "focus": "FOOD-batter",
+   "contact": {
+    "afterSec": 0,
+    "reaction": "batter hits the black pan: oil spits, a thin white steam column, the yellow disc spreads to the rim, then hundreds of tiny bubble holes and a lacy white edge",
+    "sfx": [
+     {
+      "sound": "sizzle_hit",
+      "gainDb": 5
+     },
+     {
+      "sound": "sizzle_loop",
+      "gainDb": 1,
+      "durSec": 9.2,
+      "lowpassHz": 1800,
+      "lowpassAtSec": 7.433
+     }
+    ]
+   },
+   "note": "mục_đích_cắt: cắt trên hành động: va chạm nhiệt ở góc cận; người: không có (tay ngoài khung, mũi muôi ở góc trên phải); món: dòng bột chạm chảo -> loang kín đáy -> lỗ bọt li ti, viền ren; máy: cận nghiêng 35°, fov 35, static; sáng: rim sau chảo, lửa cam mép dưới; tiếng: XÈO đúng khung chạm + khoảng thở 0.35 s",
+   "noFit": true
+  },
+  {
+   "id": "q03",
+   "scene": "kitchen_banhxeo",
+   "at": {
+    "segment": "t03",
+    "word": "so"
+   },
+   "camera": {
+    "from": "pan_top",
+    "to": "pan_rise",
+    "ease": "glide",
+    "glide": [
+     0.6,
+     1.0
+    ]
+   },
+   "pace": "process",
+   "focus": "FOOD-batter",
+   "contact": {
+    "afterSec": 1.0,
+    "reaction": "three red shrimp drop into the soft batter and sink a little; the swirled rim turns golden crisp lace",
+    "sfx": [
+     {
+      "sound": "sizzle_drop",
+      "gainDb": 2
+     }
+    ]
+   },
+   "note": "mục_đích_cắt: lộ thông tin mới: góc trên thấy xoay chảo + thả nhân; người: hai tay: trái lắc cán chảo, phải thả tôm (đầu ngoài khung); món: mép bột tráng thành chảo -> vàng nâu giòn ren; tôm đỏ lún vào bột; máy: cận từ trên 65°, fov 42, push 0.04, side 0; sáng: nắng trái, dầu bóng; tiếng: tiếng xèo dịu; sizzle_drop đúng khung tôm chạm",
+   "orbit": {
+    "target": "MARK-cook",
+    "dir": "auto"
+   },
+   "noFit": true
+  },
+  {
+   "id": "q04",
+   "scene": "kitchen_banhxeo",
+   "at": {
+    "segment": "t04",
+    "word": "And"
+   },
+   "camera": "chef_react",
+   "pace": "story",
+   "focus": "CAST-cook",
+   "params": {
+    "react": 0.95
+   },
+   "contact": {
+    "afterSec": 1.5,
+    "reaction": "the wooden lid comes down over the pan; the sizzle goes muffled underneath",
+    "sfx": [
+     {
+      "sound": "lid_clack",
+      "gainDb": 3
+     }
+    ]
+   },
+   "note": "mục_đích_cắt: phản ứng cảm xúc sau hành động + câu hỏi treo; người: cận mặt-ngực đầu bếp; món: hơi trắng bay mép dưới khung; vung gỗ đậy xuống; máy: cận 3/4, fov 45, push 0.03, hậu cảnh mờ f/4; sáng: lửa cam hắt cằm, lưỡi liềm phía ngược đèn; tiếng: lid_clack + xèo bị lọc 1800 Hz",
+   "transition": "glide",
+   "glideSec": 0.8,
+   "orbit": {
+    "target": "MARK-cook",
+    "dir": "auto"
+   }
+  }
+ ]
+}

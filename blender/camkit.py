@@ -14,7 +14,12 @@ from bpy_extras.object_utils import world_to_camera_view
 # = RULES in src/core/direct.ts (keep in step)
 PITCH_WARN, PITCH_DRAMA, PITCH_ERR = 12.0, 18.0, 20.0
 EDGE_FOV, JUMP_DEG, MIN_DIST = 38.0, 3.0, 0.6
+# (spec v2 V04) on the frames of a camera glide the camera may turn this much per frame, and change its turn this much
+# per frame (deg / frame^2), before audit() calls it a CAM_JUMP: a 45 deg glide in 0.45 s is a rush, not a jump
+GLIDE_JUMP_DEG, GLIDE_ACCEL_DEG = 15.0, 8.0
 YAW_MAX = 40.0
+EDGE_DEG = 12.0                   # a card turned further than this from the lens shows its edge (direct.ts edgeDeg)
+SLIDE_MS = 0.15                   # a front drawing moving faster than this over the floor skates (direct.ts slideMs)
 HEAD, CROWN = 1.44, 1.68          # head centre and crown above the feet (people.SIZE, adult)
 SAFE = 0.03                       # keep subjects this far inside the frame edges (share of the frame)
 FIT_MAX = 1.6                     # never dolly a shot back more than this factor of its subject distance

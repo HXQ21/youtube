@@ -6,11 +6,20 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import http from "node:http";
-import { ROOT, PRESETS, QUALITY, ConfigError, loadEpisode, paths, outDir, readJson, writeJson, parseFile, AssetManifestSchema } from "./lib/config.mjs";
-import { buildTimeline, checkTimeline, checkPace, estimateTranscript } from "./lib/timeline.mjs";
-import { STAGES, STAGE_VI, NEXT_VI, readPipe, resolveSlug, updatePipe, readStatus, setStatus, outRel, scaffoldEpisode, checkScript } from "./lib/pipeline.mjs";
-import { planTextures, saveNodes, quoteNodes, runNodes } from "./lib/dreamina.mjs";
-import { ElevenError, synthesize, importVoice, listVoices, rankVoices, subscription, getKey, call, API, probeDuration } from "./lib/eleven.mjs";
+import { doctor, ROOT as DOCTOR_ROOT } from "./lib/doctor.mjs";   // Node built-ins only
+
+// `doctor` must run before `npm install` (README section 1): every other command needs the npm packages (zod through
+// config.mjs), so the libraries are loaded here only when the command is not doctor. In doctor mode the names below
+// are the fallbacks after `=` (the rest stay undefined and are never used).
+const DOCTOR = process.argv[2] === "doctor";
+const libs = DOCTOR ? [] : await Promise.all([import("./lib/config.mjs"), import("./lib/timeline.mjs"), import("./lib/pipeline.mjs"), import("./lib/dreamina.mjs"), import("./lib/eleven.mjs")]);
+const [
+  { ROOT = DOCTOR_ROOT, PRESETS, QUALITY, ConfigError = class ConfigError extends Error {}, loadEpisode, paths, outDir, readJson, writeJson, parseFile, AssetManifestSchema } = {},
+  { buildTimeline, checkTimeline, checkPace, checkStaging, estimateTranscript } = {},
+  { STAGES, STAGE_VI, NEXT_VI, readPipe, resolveSlug, updatePipe, readStatus, setStatus, outRel, scaffoldEpisode, checkScript } = {},
+  { planTextures, saveNodes, quoteNodes, runNodes } = {},
+  { ElevenError = class ElevenError extends Error {}, synthesize, importVoice, listVoices, rankVoices, subscription, getKey, call, API, probeDuration } = {},
+] = libs;
 
 // ---------------------------------------------------------------- args / env
 const argv = process.argv.slice(2), cmd = argv[0];
@@ -87,19 +96,7 @@ const assetProblems = (ep, scanned) => {
 // ---------------------------------------------------------------- commands
 const commands = {
   async doctor() {
-    const rows = [["Node", process.version], ["npm package", readJson(path.join(ROOT, "package.json")).name]];
-    for (const d of ["remotion", "@remotion/three", "@remotion/bundler", "@remotion/renderer", "three", "@react-three/fiber", "@react-three/postprocessing", "postprocessing", "zod"]) {
-      const f = path.join(ROOT, "node_modules", d, "package.json"); rows.push([d, fs.existsSync(f) ? readJson(f).version : "THIẾU (chạy npm install)"]);
-    }
-    const py = python(); rows.push(["Python", py ? tool(py, ["--version"]) : "THIẾU"]);
-    if (py) for (const m of ["numpy", "scipy", "PIL"]) { const r = spawnSync(py, ["-c", `import ${m};print(${m}.__version__)`], { encoding: "utf8" }); rows.push([`  ${m}`, r.status === 0 ? r.stdout.trim() : "THIẾU (pip install numpy scipy pillow)"]); }
-    rows.push(["ffmpeg", tool("ffmpeg") ?? "THIẾU"], ["ffprobe", tool("ffprobe") ?? "THIẾU"], ["Chrome", findChrome() ?? "không thấy: Remotion sẽ tự tải headless shell (đặt FOOD_CHROME để chỉ định)"],
-      ["Thư mục tạm", tmpDir()], ["ELEVENLABS_API_KEY", process.env.ELEVENLABS_API_KEY ? "đã đặt (không hiển thị)" : "CHƯA đặt"], ["ELEVENLABS_VOICE_ID", process.env.ELEVENLABS_VOICE_ID ? "đã đặt" : "chưa đặt (dùng voiceId trong episode.json)"]);
-    const w = Math.max(...rows.map((r) => r[0].length));
-    for (const [k, v] of rows) console.log(`${k.padEnd(w)}  ${v}`);
-    const free = fs.statfsSync ? (() => { const s = fs.statfsSync(ROOT); return `${((s.bavail * s.bsize) / 2 ** 30).toFixed(0)} GB trống`; })() : "?";
-    console.log(`${"Ổ đĩa dự án".padEnd(w)}  ${free}`);
-    if (rows.some((r) => String(r[1]).startsWith("THIẾU"))) process.exitCode = 1;
+    process.exitCode = doctor(ROOT);   // scripts/lib/doctor.mjs: Node built-ins only, runs without node_modules
   },
 
   async validate() {
@@ -121,6 +118,7 @@ const commands = {
       console.log(`Timeline: ${tl.totalFrames} frame = ${d.toFixed(1)}s, timing "${tl.timing}", lệch mục tiêu ${(d - r.targetDurationSec).toFixed(1)}s.`);
       if (tl.timing === "aligned" && (d < r.minDurationSec || d > r.maxDurationSec)) ep.errors.push(`Thời lượng thực ${d.toFixed(1)}s nằm ngoài khoảng ${r.minDurationSec}-${r.maxDurationSec}s. Chỉnh nội dung/nhịp kịch bản (không kéo dài bằng khoảng lặng).`);
       { const pc = checkPace(tl); pc.warnings.forEach((w) => ep.warnings.push(`nhịp cắt: ${w}`)); if (pc.untyped.length) ep.warnings.push(`nhịp cắt: ${pc.untyped.length} shot chưa ghi pace (${pc.untyped.slice(0, 8).join(", ")}${pc.untyped.length > 8 ? ", ..." : ""})`); }
+      checkStaging(tl).forEach((w) => ep.warnings.push(`dàn dựng: ${w}`));
       if (tl.fingerprint && tl.timing === "aligned") { const fresh = buildTimeline(ep, readJson(ep.p.transcript), miss.map((m) => m.id)); if (fresh.fingerprint !== tl.fingerprint) ep.warnings.push("timeline.json cũ hơn kịch bản/storyboard/cấu hình: chạy lại lệnh timeline"); }
     } else console.log("Timeline: chưa tạo (chạy lệnh timeline).");
     ep.warnings.forEach((w) => console.log(`CẢNH BÁO  ${w}`));
@@ -179,6 +177,8 @@ const commands = {
     console.log(`So với mục tiêu ${tl.target.targetDurationSec}s: lệch ${tl.target.deviationSec >= 0 ? "+" : ""}${tl.target.deviationSec}s (khoảng cho phép ${tl.target.minDurationSec}-${tl.target.maxDurationSec}s).`);
     { const pc = checkPace(tl), n = {}; for (const s of tl.shots) n[s.pace ?? "chưa ghi"] = (n[s.pace ?? "chưa ghi"] ?? 0) + 1;
       console.log(`Nhịp cắt: ${Object.entries(n).map(([k, v]) => `${k} ${v}`).join(", ")}; ${pc.warnings.length ? `${pc.warnings.length} shot lệch khung:` : "không shot nào lệch khung."}`); pc.warnings.forEach((w) => console.log(`  CẢNH BÁO ${w}`)); }
+    { const sg = checkStaging(tl), nc = tl.shots.filter((s) => s.contact).length, nh = tl.shots.filter((s) => s.hold).length;
+      console.log(`Dàn dựng: ${nc} điểm chạm, ${nh} shot máy hold; ${sg.length ? `${sg.length} cảnh báo:` : "không cảnh báo."}`); sg.forEach((w) => console.log(`  CẢNH BÁO ${w}`)); }
     for (const c of tl.chapters) console.log(`  chương ${c.id} "${c.title}": ${c.startSec.toFixed(1)}s -> ${c.endSec.toFixed(1)}s (${(c.endSec - c.startSec).toFixed(0)}s${c.targetSec ? `, dự kiến ${c.targetSec}s` : ""})`);
     for (const b of tl.adBreaks) console.log(`  gợi ý điểm nghỉ quảng cáo trước chương ${b.beforeChapter}: ${Math.floor(b.sec / 60)}:${String(Math.floor(b.sec % 60)).padStart(2, "0")} (khoảng lặng ${b.pauseSec}s)`);
     if (miss.length) console.log(`CHÚ Ý: ${miss.length} asset bắt buộc còn thiếu (${miss.map((m) => m.id).join(", ")}): preview sẽ gắn nhãn NHÁP, bản final bị chặn.`);

@@ -3,13 +3,17 @@
 import * as THREE from "three";
 
 export type V3 = [number, number, number];
-export type CameraSpec = string | { from: string; to: string; ease?: "linear" | "smooth" | "out" };
+export type CameraSpec = string | { from: string; to: string; ease?: "linear" | "smooth" | "smoother" | "out" };
 export type TLShot = {
   id: string; scene: string; a: number; b: number; startSec: number; chapter: string; camera: CameraSpec; params: Record<string, unknown>;
   light: string | null; legend: boolean; static: boolean; transition: "cut" | "dip" | "whip" | "dissolve"; claims: string[]; assets: string[];
   label: { text: string; claim: string } | null; seed: number;
+  focus?: string | null; cameraBehavior?: "move" | "hold" | "orbit"; hold?: { settleFrames: number; holdFrames: number } | null; orbit?: { deg: number } | null; contact?: TLContact | null;
 };
-export type TLEvent = { type: "sfx" | "action"; name: string; shot: string; sec: number; frame: number; gainDb: number; durSec: number | null };
+/** contact_frame of a shot (absolute frame, `local` = frames after the shot start) and what visibly changes after it */
+export type TLContact = { frame: number; sec: number; local: number; reaction: string; sfx: string[] };
+/** trigger "contact": the sound starts on the shot's contact frame; "word": on a word of the narration */
+export type TLEvent = { type: "sfx" | "action"; name: string; shot: string; sec: number; frame: number; gainDb: number; durSec: number | null; trigger?: "word" | "contact"; file?: string | null; lowpassHz?: number; lowpassAtSec?: number };
 export type Timeline = {
   version: number; slug: string; format: "short" | "long"; timing: "aligned" | "estimated"; locale: string;
   fps: number; width: number; height: number; aspectRatio: string; totalFrames: number; durationSec: number;

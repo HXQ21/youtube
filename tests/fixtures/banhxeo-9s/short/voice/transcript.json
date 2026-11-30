@@ -1,0 +1,169 @@
+{
+ "source": "fixture",
+ "timing": "aligned",
+ "audio": {
+  "durationSec": 8.7
+ },
+ "words": [
+  {
+   "text": "Pour",
+   "startSec": 0.3,
+   "endSec": 0.584,
+   "segment": "t01"
+  },
+  {
+   "text": "it",
+   "startSec": 0.63,
+   "endSec": 0.914,
+   "segment": "t01"
+  },
+  {
+   "text": "in,",
+   "startSec": 0.96,
+   "endSec": 1.244,
+   "segment": "t01"
+  },
+  {
+   "text": "and",
+   "startSec": 1.29,
+   "endSec": 1.574,
+   "segment": "t01"
+  },
+  {
+   "text": "listen.",
+   "startSec": 1.62,
+   "endSec": 1.904,
+   "segment": "t01"
+  },
+  {
+   "text": "That",
+   "startSec": 2.32,
+   "endSec": 2.647,
+   "segment": "t02"
+  },
+  {
+   "text": "hiss",
+   "startSec": 2.7,
+   "endSec": 3.027,
+   "segment": "t02"
+  },
+  {
+   "text": "is",
+   "startSec": 3.08,
+   "endSec": 3.407,
+   "segment": "t02"
+  },
+  {
+   "text": "the",
+   "startSec": 3.46,
+   "endSec": 3.787,
+   "segment": "t02"
+  },
+  {
+   "text": "whole",
+   "startSec": 3.84,
+   "endSec": 4.167,
+   "segment": "t02"
+  },
+  {
+   "text": "recipe.",
+   "startSec": 4.22,
+   "endSec": 4.547,
+   "segment": "t02"
+  },
+  {
+   "text": "A",
+   "startSec": 5.62,
+   "endSec": 5.79,
+   "segment": "t03"
+  },
+  {
+   "text": "quick",
+   "startSec": 5.817,
+   "endSec": 5.987,
+   "segment": "t03"
+  },
+  {
+   "text": "swirl,",
+   "startSec": 6.015,
+   "endSec": 6.185,
+   "segment": "t03"
+  },
+  {
+   "text": "and",
+   "startSec": 6.213,
+   "endSec": 6.382,
+   "segment": "t03"
+  },
+  {
+   "text": "the",
+   "startSec": 6.41,
+   "endSec": 6.58,
+   "segment": "t03"
+  },
+  {
+   "text": "edges",
+   "startSec": 6.607,
+   "endSec": 6.777,
+   "segment": "t03"
+  },
+  {
+   "text": "go",
+   "startSec": 6.805,
+   "endSec": 6.975,
+   "segment": "t03"
+  },
+  {
+   "text": "crisp.",
+   "startSec": 7.003,
+   "endSec": 7.172,
+   "segment": "t03"
+  },
+  {
+   "text": "So",
+   "startSec": 7.62,
+   "endSec": 7.852,
+   "segment": "t04"
+  },
+  {
+   "text": "why",
+   "startSec": 7.89,
+   "endSec": 8.122,
+   "segment": "t04"
+  },
+  {
+   "text": "that",
+   "startSec": 8.16,
+   "endSec": 8.392,
+   "segment": "t04"
+  },
+  {
+   "text": "name?",
+   "startSec": 8.43,
+   "endSec": 8.662,
+   "segment": "t04"
+  }
+ ],
+ "segments": [
+  {
+   "id": "t01",
+   "startSec": 0.3,
+   "endSec": 1.95
+  },
+  {
+   "id": "t02",
+   "startSec": 2.32,
+   "endSec": 4.6
+  },
+  {
+   "id": "t03",
+   "startSec": 5.62,
+   "endSec": 7.2
+  },
+  {
+   "id": "t04",
+   "startSec": 7.62,
+   "endSec": 8.7
+  }
+ ]
+}

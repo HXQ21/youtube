@@ -1,0 +1,231 @@
+{
+ "source": "import",
+ "timing": "aligned",
+ "audio": {
+  "file": "voice.wav",
+  "durationSec": 11.116,
+  "sampleRate": 48000
+ },
+ "words": [
+  {
+   "text": "This",
+   "startSec": 0.133,
+   "endSec": 0.322,
+   "segment": "t01"
+  },
+  {
+   "text": "pancake",
+   "startSec": 0.382,
+   "endSec": 0.832,
+   "segment": "t01"
+  },
+  {
+   "text": "is",
+   "startSec": 0.867,
+   "endSec": 0.938,
+   "segment": "t01"
+  },
+  {
+   "text": "named",
+   "startSec": 0.998,
+   "endSec": 1.211,
+   "segment": "t01"
+  },
+  {
+   "text": "after",
+   "startSec": 1.246,
+   "endSec": 1.448,
+   "segment": "t01"
+  },
+  {
+   "text": "one",
+   "startSec": 1.518,
+   "endSec": 1.685,
+   "segment": "t01"
+  },
+  {
+   "text": "sound...",
+   "startSec": 1.732,
+   "endSec": 2.253,
+   "segment": "t01"
+  },
+  {
+   "text": "Sizzle.",
+   "startSec": 2.744,
+   "endSec": 3.301,
+   "segment": "t02"
+  },
+  {
+   "text": "In",
+   "startSec": 3.526,
+   "endSec": 3.644,
+   "segment": "t02"
+  },
+  {
+   "text": "Vietnamese,",
+   "startSec": 3.692,
+   "endSec": 4.26,
+   "segment": "t02"
+  },
+  {
+   "text": "that's",
+   "startSec": 4.284,
+   "endSec": 4.533,
+   "segment": "t02"
+  },
+  {
+   "text": "say-oh.",
+   "startSec": 4.758,
+   "endSec": 5.339,
+   "segment": "t02"
+  },
+  {
+   "text": "so",
+   "startSec": 5.563,
+   "endSec": 5.706,
+   "segment": "t03"
+  },
+  {
+   "text": "thin",
+   "startSec": 5.765,
+   "endSec": 5.931,
+   "segment": "t03"
+  },
+  {
+   "text": "the",
+   "startSec": 5.979,
+   "endSec": 6.049,
+   "segment": "t03"
+  },
+  {
+   "text": "edges",
+   "startSec": 6.097,
+   "endSec": 6.381,
+   "segment": "t03"
+  },
+  {
+   "text": "turn",
+   "startSec": 6.429,
+   "endSec": 6.594,
+   "segment": "t03"
+  },
+  {
+   "text": "to",
+   "startSec": 6.642,
+   "endSec": 6.689,
+   "segment": "t03"
+  },
+  {
+   "text": "crispy",
+   "startSec": 6.737,
+   "endSec": 7.056,
+   "segment": "t03"
+  },
+  {
+   "text": "lace",
+   "startSec": 7.128,
+   "endSec": 7.411,
+   "segment": "t03"
+  },
+  {
+   "text": "in",
+   "startSec": 7.459,
+   "endSec": 7.542,
+   "segment": "t03"
+  },
+  {
+   "text": "seconds.",
+   "startSec": 7.613,
+   "endSec": 8.169,
+   "segment": "t03"
+  },
+  {
+   "text": "And",
+   "startSec": 8.323,
+   "endSec": 8.454,
+   "segment": "t04"
+  },
+  {
+   "text": "wait",
+   "startSec": 8.502,
+   "endSec": 8.655,
+   "segment": "t04"
+  },
+  {
+   "text": "until",
+   "startSec": 8.703,
+   "endSec": 8.881,
+   "segment": "t04"
+  },
+  {
+   "text": "you",
+   "startSec": 8.929,
+   "endSec": 9.011,
+   "segment": "t04"
+  },
+  {
+   "text": "hear",
+   "startSec": 9.082,
+   "endSec": 9.236,
+   "segment": "t04"
+  },
+  {
+   "text": "why",
+   "startSec": 9.284,
+   "endSec": 9.402,
+   "segment": "t04"
+  },
+  {
+   "text": "it",
+   "startSec": 9.449,
+   "endSec": 9.52,
+   "segment": "t04"
+  },
+  {
+   "text": "isn't",
+   "startSec": 9.567,
+   "endSec": 9.757,
+   "segment": "t04"
+  },
+  {
+   "text": "actually",
+   "startSec": 9.805,
+   "endSec": 10.184,
+   "segment": "t04"
+  },
+  {
+   "text": "a",
+   "startSec": 10.232,
+   "endSec": 10.255,
+   "segment": "t04"
+  },
+  {
+   "text": "pancake.",
+   "startSec": 10.302,
+   "endSec": 11.132,
+   "segment": "t04"
+  }
+ ],
+ "segments": [
+  {
+   "id": "t01",
+   "startSec": 0.133,
+   "endSec": 2.253
+  },
+  {
+   "id": "t02",
+   "startSec": 2.744,
+   "endSec": 5.339
+  },
+  {
+   "id": "t03",
+   "startSec": 5.563,
+   "endSec": 8.169
+  },
+  {
+   "id": "t04",
+   "startSec": 8.323,
+   "endSec": 11.132
+  }
+ ]
+}

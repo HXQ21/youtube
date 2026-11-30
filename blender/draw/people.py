@@ -7,13 +7,54 @@ import math
 from pen import Pen, INK
 from toon import SKINS, body_front, body_side
 import brand
+import roundrick
 
-STYLE = "brand"   # "brand" = the new cast after brand/character sheets (2026-11-24); "toon" = the old bean-head cast
+# (the 2026-11-28 egg.py cast, rejected in FEEDBACK #36, moved to legacy/ in spec v2 V08)
+
+
+def style_of(who):
+    """the drawing module of this kind of person: roundrick (production since 2026-11-29, spec v2 V02), else brand"""
+    return roundrick if STYLE == "roundrick" else brand
+
+
+# 2026-11-29 (spec v2 V02) the user approved the round-head cast of brand/character/roundrick-reference.jpg as the production
+# style: "roundrick". "brand" = the cast after the brand/character sheets (2026-11-24), kept with its golden snapshot
+# (tests/fixtures/brand_golden.json); "toon" = the old bean-head cast. "roundrick" and "brand" share one code path below.
+STYLE = "roundrick"
+DRAWN = ("brand", "roundrick")      # styles whose module has outfit / draw_front / draw_side (style_of)
+
+
+def _draw_version():
+    """hash of the drawing code: part of every card's cache name (kit.card_png), so a card baked by older drawing code
+    is never reused (2026-11-29: the Phase 0/1 test renders silently reused brand cards baked before egg.py existed)"""
+    import hashlib, os
+    h = hashlib.sha1()
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in ("brand.py", "roundrick.py", "people.py", "pen.py", "toon.py", "gpwrite.py"):
+        p = os.path.join(here, f)
+        if os.path.exists(p):
+            h.update(open(p, "rb").read().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:10]
+
+
+DRAW_VERSION = _draw_version()
 
 SU = 0.00216                     # metres per design unit
 STRIDE = 0.72
 STEP_M = 2 * 370 * SU * STRIDE   # ground covered by one full walk cycle of the side drawing
-SIZE = {"adult": (1.68, 1.44), "stout": (1.68, 1.44), "slim": (1.68, 1.44), "kid": (1.29, 1.07)}   # crown, head centre above the feet (m)
+SIZE = {"adult": (1.68, 1.44), "stout": (1.68, 1.44), "slim": (1.68, 1.44), "kid": (1.29, 1.07),   # crown, head centre above the feet (m)
+        "egg_adult": (1.83, 1.605), "egg_stout": (1.83, 1.601)}
+
+
+def size_of(who, v):
+    """(crown, head centre) above the feet in metres for this character in the current style (roundrick measures its own:
+    a bigger round head, crown ~1.71 m); falls back to SIZE per build"""
+    if STYLE == "roundrick":
+        m = roundrick.metres(roundrick.outfit(who, v))
+        return m["crown"], m["head_z"]
+    return SIZE.get(build_of(who, v), SIZE["adult"])
+
+
 COATS = ["#3f6fb5", "#8c3b4a", "#5d7a3a", "#b5653f", "#2f5f6a", "#7b5ac9"]
 
 
@@ -46,7 +87,7 @@ def outfit_for(who, v):
 
 
 def build_of(who, v):
-    o = brand.outfit(who, v) if STYLE == "brand" else outfit_for(who, v)
+    o = style_of(who).outfit(who, v) if STYLE in DRAWN else outfit_for(who, v)
     return o.get("build") or "adult"
 
 
@@ -77,19 +118,80 @@ def to_canvas(h):
     return (300 + h[0] / SU, 975 - h[1] / SU)
 
 
-def held_roll(p, x, y, croissant):
+def held_roll(p, x, y, croissant, ink=INK, hand=None):
+    """a bread roll (or croissant) held at the hand (x, y). ink = outline colour of the drawing style; hand = (skin
+    colour, radius, outline width): the hand is drawn again OVER the roll so the fingers close on it. Without `hand`
+    (the old toon cast) the hand is the toon cast's dark knob, as before."""
     pts = [(x + 30 * math.cos(math.pi * (1.15 + 0.7 * i / 14)), y + 26 + 30 * math.sin(math.pi * (1.15 + 0.7 * i / 14))) for i in range(15)]
-    p.stroke(pts, 24 if croissant else 19, INK)
+    p.stroke(pts, 24 if croissant else 19, ink)
     p.stroke(pts, 17 if croissant else 12, "#d98f3c" if croissant else "#e6b56a")
     if croissant:
         for k in (4, 7, 10):
             p.stroke([(pts[k][0] - 4, pts[k][1] - 7), (pts[k][0] + 4, pts[k][1] + 7)], 2.5, "#8a4f22")
-    p.dot(x, y, 12)
+    if hand:
+        skin, r, ol = hand
+        p.ell(x, y, r, r, skin, ol)
+    else:
+        p.dot(x, y, 12)
+
+
+def face_of(expr, who=None):
+    """(eyes, brows, mouth) of an expression name (in the drawing style of `who`), or a tuple given part by part (a
+    mixed emotion, e.g. ("wide", "high", "smile") = surprised and delighted)"""
+    if isinstance(expr, (tuple, list)):
+        return tuple(expr)
+    F = style_of(who).FACES if who else brand.FACES
+    return F.get(expr, F["neutral"])
+
+
+# staggered change of expression (2026-11-28, the user chose the timing of the sample scene in the RicksClips plan:
+# brows 7.7 s -> blink into smiling eyes 7.9 s -> mouth and nod 8.0 s), frames after the change starts:
+# brows first, then a blink that hides the change of eye shape, then the mouth with a small nod that overshoots
+REACT_BLINK = (4, 6)       # eyes closed on frames [4, 6); the new eye shape opens on frame 6 (0.2 s after the brows)
+REACT_MOUTH = 9            # the mouth changes 9 frames (0.3 s) after the brows, together with the nod
+REACT_BOB = (9, 13, 0.015) # nod on frames [9, 13): down, then a 3-4 frame overshoot back up; metres, small so feet stay planted
+
+
+def react(t, t0, src, dst, fps=30, who=None):
+    """pose options for a character changing from expression `src` to `dst` at t0 (seconds in the shot); t = now.
+    Returns {"face": (eyes, brows, mouth), "bob": metres}: put "face" into the pose options "o" and "bob" next to "at".
+    Brows lead, the new eyes appear inside a blink, then the mouth with a nod that overshoots (REACT_* above)."""
+    k = int(round((t - t0) * fps))
+    (e0, b0, m0), (e1, b1, m1) = face_of(src, who), face_of(dst, who)
+    if k < 0:
+        return {"face": (e0, b0, m0), "bob": 0.0}
+    eyes = "blink" if REACT_BLINK[0] <= k < REACT_BLINK[1] else (e1 if k >= REACT_BLINK[1] else e0)
+    mouth = m1 if k >= REACT_MOUTH else m0
+    a, b, h = REACT_BOB
+    bob = 0.0
+    if a <= k < b:
+        u = (k - a) / (b - a)
+        bob = -h * math.sin(u * 2 * math.pi) * (1.0 - 0.6 * u)    # a nod: down, then a smaller overshoot up, then rest
+    return {"face": (eyes, b1, mouth), "bob": round(bob, 4)}
+
+
+def expr_key(expr, who=None):
+    """an expression argument as it goes into the card key and to the drawing: a name stays a name; a change
+    {"from", "to", "u"} gets u in tenths (10 steps, so ~10 frames of a change reuse the cached cards); a blend
+    (a, b, t) gets t in tenths. Styles without changes (toon) get the nearer of the two names."""
+    if isinstance(expr, dict):
+        u = round(float(expr["u"]) * 10) / 10
+        if style_of(who) not in (brand, roundrick):
+            return expr["to"] if u >= 0.5 else expr["from"]
+        return expr["from"] if u <= 0 else expr["to"] if u >= 1 else {"from": expr["from"], "to": expr["to"], "u": u}
+    if isinstance(expr, (tuple, list)) and len(expr) == 3 and isinstance(expr[2], (int, float)):
+        t = round(float(expr[2]) * 10) / 10
+        if style_of(who) not in (brand, roundrick):
+            return expr[1] if t >= 0.5 else expr[0]
+        return expr[0] if t <= 0 else expr[1] if t >= 1 else (expr[0], expr[1], t)
+    return expr
 
 
 def pose_key(who, v, f, o):
-    """the drawing for this pose: (key, primitives function). Same key = same picture (drawn once, reused)."""
-    blink = (f + v * 37) % 113 < 4
+    """the drawing for this pose: (key, primitives function). Same key = same picture (drawn once, reused).
+    o["face"] = (eyes, brows, mouth) overrides the expression part by part (see react); o["blink"] forces the blink."""
+    blink = bool(o["blink"]) if "blink" in o else (f + v * 37) % 113 < 4
+    face = tuple(o["face"]) if o.get("face") else None
     if o.get("side"):
         sd = o["side"]
         phase = round(((sd["dist"] / STEP_M) % 1 + 1) % 1 * 24) / 24
@@ -97,8 +199,8 @@ def pose_key(who, v, f, o):
 
         def draw():
             p = Pen(mirror=sd["dir"] < 0)
-            if STYLE == "brand":
-                brand.draw_side(p, brand.outfit(who, v), phase=phase, expr=o.get("expr", "neutral"), blink=blink, stride=STRIDE)
+            if STYLE in DRAWN:
+                style_of(who).draw_side(p, style_of(who).outfit(who, v), phase=phase, expr=o.get("expr", "neutral"), blink=blink, stride=STRIDE)
                 return p.prims
             body_side(p, outfit_for(who, v), mode="march", phase=phase, stride=STRIDE, stomp=0.75, expr=o.get("expr", "neutral"), blink=blink, seed=v * 3 + 1)
             return p.prims
@@ -107,14 +209,35 @@ def pose_key(who, v, f, o):
     walking = o.get("walk") is not None
     phase = round((o["walk"] % 1) * 12) / 12 if walking else 0
     hands = [tuple(round(c) for c in to_canvas(h)) if h else None for h in o["hands"]] if o.get("hands") else None
-    key = f"{STYLE}|front|{who}|{v}|{o.get('expr', 'neutral')}|{int(blink)}|{wave}|{o.get('look', 0)}|{phase}|{walking}|{hands}|{o.get('hold')}"
+    layer = o.get("layer", "full")      # "torso" / "head": the parts of the hybrid 3D rig; "face": the decal of the 3D head (rig_chef.py)
+    expr = expr_key(o.get("expr", "neutral"), who)
+    if STYLE in DRAWN:
+        # only what brand.draw_front really draws goes into the key (spec T08 / L3: wave, walk phase and walking used to
+        # be in it, so up to 12 identical 1800 px cards were baked for one drawing)
+        key = f"{STYLE}|{style_of(who).__name__}|front|{who}|{v}|{expr}|{int(blink)}|{o.get('look', 0)}|{hands}|{o.get('hold')}" + (f"|{face}" if face else "") + (f"|{layer}" if layer != "full" else "")
+        # (spec v2.1 V02b) the 2D head card of the 3D cook turns with the camera: view_yaw in VIEW_STEP (5 deg) steps and the
+        # hat bounce in 3-unit steps make one cached card each; both 0 = the Phase A key, unchanged
+        turn = {}
+        if hasattr(style_of(who), "VIEW_STEP"):
+            vs = style_of(who).VIEW_STEP
+            vy = round(style_of(who).wrap_deg(o.get("view_yaw", 0.0)) / vs) * vs
+            hb = round(float(o.get("hat_bounce", 0.0)) / 3.0) * 3.0
+            if vy:
+                turn["view_yaw"], key = float(vy), key + f"|vy{int(vy)}"
+            if hb:
+                turn["hat_bounce"], key = hb, key + f"|hb{int(hb)}"
+    else:
+        key = f"{STYLE}|front|{who}|{v}|{expr}|{int(blink)}|{wave}|{o.get('look', 0)}|{phase}|{walking}|{hands}|{o.get('hold')}" + (f"|{face}" if face else "") + (f"|{layer}" if layer != "full" else "")
 
     def draw():
         p = Pen()
-        if STYLE == "brand":
-            hs = brand.draw_front(p, brand.outfit(who, v), expr=o.get("expr", "neutral"), blink=blink, hands=hands, look=o.get("look", 0))
-            if o.get("hold") and hands and hands[1]:
-                held_roll(p, hs[1][0], hs[1][1], o["hold"] == "croissant")
+        if STYLE in DRAWN:
+            mod = style_of(who)
+            ofit = mod.outfit(who, v)
+            hs = mod.draw_front(p, ofit, expr=expr, blink=blink, hands=hands, look=o.get("look", 0), face=face, layer=layer, **turn)
+            if o.get("hold") and hands and hands[1] and layer == "full":
+                # the brand ink, and the brand hand drawn over the roll (spec T08 / L2: a black toon knob used to cover it)
+                held_roll(p, hs[1][0], hs[1][1], o["hold"] == "croissant", ink=mod.INK, hand=(ofit.get("hand", ofit["skin"]), 13, 5))
             return p.prims
         draw_person(p, who, v, expr=o.get("expr", "neutral"), blink=blink, mode="stroll" if walking else "stand", phase=phase, wave=wave, look=o.get("look", 0), hands=hands)
         if o.get("hold") and hands and hands[1]:

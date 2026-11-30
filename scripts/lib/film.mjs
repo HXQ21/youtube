@@ -6,8 +6,14 @@
 import crypto from "node:crypto";
 import { ConfigError } from "./config.mjs";
 
-/** Seedance 2.0 Mini (Dreamina CLI): one clip is 4..15 s, in whole seconds */
+/** Seedance 2.0 Mini (Dreamina CLI): one clip is 4..15 s, in whole seconds (retired route, mode "ai" only) */
 export const AI_MIN_SEC = 4, AI_MAX_SEC = 15;
+/** Blender route (the default since 2026-11-29, spec T10): a segment is only a unit of render / resume work, so it may
+ *  run up to BLENDER_MAX_SEC and is never padded; it still ends at a change of set / place / era / legend or a dissolve */
+export const BLENDER_MAX_SEC = 60;
+/** a "dissolve" overlaps the two pictures for DISSOLVE frames, DISSOLVE_HALF on each side of the cut; the same numbers
+ *  as src/edit/dissolve.ts (FoodAssembly) */
+export const DISSOLVE = 12, DISSOLVE_HALF = DISSOLVE / 2;
 
 /** what must not be mixed inside one AI clip: the set, the city / era, and legend vs documented history
  *  (2026-11-24 review: s02 had mixed Vienna and Paris only because both are "street"; s07 mixed the legend page with
@@ -17,24 +23,42 @@ export const storyKey = (s) => {
   return JSON.stringify([s.scene, !!s.legend, p.place ?? null, p.era ?? null, p.who ?? null]);
 };
 
-/** Cut the film into AI segments: a new segment at every change of set, city, era or legend status, never inside a
- *  shot, at most 15 s each; a stretch shorter than 4 s is generated at 4 s (the Blender guide is padded to the same
- *  length, so the clip's first seconds keep the guide's timing). Segments are numbered s01, s02... */
-export const planSegments = (tl, { maxSec = AI_MAX_SEC, minSec = AI_MIN_SEC } = {}) => {
-  const fps = tl.fps, maxF = maxSec * fps, out = [];
+/** Cut the film into segments: a new segment at every change of set, city, era or legend status, never inside a
+ *  shot. Segments are numbered s01, s02...
+ *  mode "blender" (default, 2026-11-29 spec T10): at most BLENDER_MAX_SEC (60 s) per segment, a single longer shot is
+ *  its own segment (no error), genSec = sec (no padding).
+ *  mode "ai" (the retired Seedance route, kept for its tests): at most 15 s, a longer shot is an error, a stretch
+ *  shorter than 4 s is generated at 4 s (the Blender guide is padded to the same length).
+ *  Dissolve (2026-11-29 spec T03): a shot whose transition is "dissolve" (except the first shot of the film) always
+ *  starts a new segment, so FoodAssembly sees every dissolve as a boundary between two pictures. Both sides of that
+ *  boundary are rendered with a handle of DISSOLVE_HALF extra frames: `pre` before the first shot of the segment,
+ *  `post` after its last shot (clamped to the film). Render frame 1 of sNN.mp4 is timeline frame a - pre. */
+export const planSegments = (tl, { mode = "blender", maxSec, minSec } = {}) => {
+  const ai = mode === "ai";
+  maxSec ??= ai ? AI_MAX_SEC : BLENDER_MAX_SEC;
+  minSec ??= ai ? AI_MIN_SEC : 0;
+  const fps = tl.fps, maxF = maxSec * fps, out = [], notes = [];
+  const total = tl.totalFrames ?? Math.max(0, ...tl.shots.map((s) => s.b));
   let cur = null;
   const close = () => { if (cur) { out.push(cur); cur = null; } };
-  for (const s of tl.shots) {
-    const len = s.b - s.a, key = storyKey(s);
-    if (len > maxF) throw new ConfigError(`Shot ${s.id} dài ${(len / fps).toFixed(1)}s, vượt ${maxSec}s của một clip Seedance: tách shot này trong storyboard`);
-    if (cur && (cur.key !== key || s.b - cur.a > maxF)) close();
-    if (!cur) cur = { key, scene: s.scene, a: s.a, b: s.b, shots: [s.id] };
+  tl.shots.forEach((s, i) => {
+    const len = s.b - s.a, key = storyKey(s), dissolveIn = i > 0 && s.transition === "dissolve";
+    // (spec v2 V04 / v2.1 2.2.1) a chain of shots joined by "glide" inside one 3D set stays ONE segment: the camera flies
+    // on without a cut, so the whole chain is one Blender render. A glide into another set cannot fly: it becomes a cut.
+    const glideIn = i > 0 && s.transition === "glide";
+    if (ai && len > maxF) throw new ConfigError(`Shot ${s.id} dài ${(len / fps).toFixed(1)}s, vượt ${maxSec}s của một clip Seedance: tách shot này trong storyboard`);
+    if (glideIn && cur && cur.key !== key) notes.push(`shot ${s.id}: "glide" sang bối cảnh khác không bay máy được, dùng "cut"`);
+    if (cur && (cur.key !== key || (!(glideIn && cur.key === key) && s.b - cur.a > maxF) || dissolveIn)) close();
+    if (!cur) cur = { key, scene: s.scene, a: s.a, b: s.b, shots: [s.id], dissolveIn };
     else { cur.b = s.b; cur.shots.push(s.id); }
-  }
+  });
   close();
   return out.map((g, i) => {
-    const sec = (g.b - g.a) / fps;
-    return { id: `s${String(i + 1).padStart(2, "0")}`, scene: g.scene, a: g.a, b: g.b, sec: +sec.toFixed(3), genSec: Math.min(maxSec, Math.max(minSec, Math.ceil(sec - 1e-6))), shots: g.shots };
+    const sec = (g.b - g.a) / fps, next = out[i + 1];
+    const pre = g.dissolveIn ? Math.min(DISSOLVE_HALF, g.a) : 0, post = next?.dissolveIn ? Math.min(DISSOLVE_HALF, total - g.b) : 0;
+    const genSec = ai ? Math.min(maxSec, Math.max(minSec, Math.ceil(sec - 1e-6))) : +sec.toFixed(3);
+    return { id: `s${String(i + 1).padStart(2, "0")}`, scene: g.scene, a: g.a, b: g.b, sec: +sec.toFixed(3), genSec, shots: g.shots, pre, post,
+      ...(notes.length && i === 0 ? { notes } : {}) };
   });
 };
 
@@ -42,15 +66,25 @@ export const planSegments = (tl, { maxSec = AI_MAX_SEC, minSec = AI_MIN_SEC } = 
  *  frames relative to the segment start. Moving an emphasis word inside the segment changes it; edits elsewhere in
  *  the film do not, so approved clips of untouched segments stay valid. */
 export const segmentKey = (tl, g) => {
-  const shots = tl.shots.filter((s) => g.shots.includes(s.id)).map((s) => [s.id, s.scene, s.a - g.a, s.b - g.a, s.camera, s.params ?? {}, !!s.legend, s.light ?? null]);
+  // (spec v2 V04 / v2.1) a glide, a noFit macro or an orbit path change the picture: they join the key, but only when
+  // used, so the clips of every older segment keep their keys
+  const shots = tl.shots.filter((s) => g.shots.includes(s.id)).map((s) => {
+    const row = [s.id, s.scene, s.a - g.a, s.b - g.a, s.camera, s.params ?? {}, !!s.legend, s.light ?? null];
+    if (s.transition === "glide" || s.noFit || s.orbitPath) row.push({ transition: s.transition, glideSec: s.glideSec ?? null, noFit: !!s.noFit, orbit: s.orbitPath ?? null });
+    return row;
+  });
   const events = (tl.events ?? []).filter((e) => e.frame >= g.a && e.frame < g.b).map((e) => [e.type, e.name ?? null, e.frame - g.a]);
-  return crypto.createHash("sha1").update(JSON.stringify({ w: tl.width, h: tl.height, fps: tl.fps, gen: g.genSec, shots, events })).digest("hex").slice(0, 16);
+  // dissolve handles change what the file holds (extra frames at its ends); a segment without handles keeps its old key
+  const handles = g.pre || g.post ? { pre: g.pre ?? 0, post: g.post ?? 0 } : {};
+  return crypto.createHash("sha1").update(JSON.stringify({ w: tl.width, h: tl.height, fps: tl.fps, gen: g.genSec, shots, events, ...handles })).digest("hex").slice(0, 16);
 };
 
-/** the picture for each segment. choose(g) returns { src, kind } or null; picturesFor only places it on the timeline */
+/** the picture for each segment. choose(g) returns { src, kind } or null; picturesFor only places it on the timeline.
+ *  start = frames of the file before timeline frame g.a (the dissolve pre-handle), tail = frames after g.b (post-handle),
+ *  so the file's frame (start + f - from) is always timeline frame f. */
 export const picturesFor = (segments, choose) => segments.map((g) => {
   const c = choose(g);
-  return c ? { src: c.src, from: g.a, frames: g.b - g.a, start: 0, segment: g.id, kind: c.kind, approved: !!c.approved } : null;
+  return c ? { src: c.src, from: g.a, frames: g.b - g.a, start: g.pre ?? 0, tail: g.post ?? 0, segment: g.id, kind: c.kind, approved: !!c.approved } : null;
 });
 
 /** which clip a segment may use. manifests: { ai, guide } = the sidecar JSON of ai/sNN.mp4 and guide/sNN.mp4 (or

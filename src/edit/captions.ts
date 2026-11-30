@@ -7,7 +7,9 @@ import type { Timeline } from "./types";
 export type Cap = { s: number; e: number; text: string };
 const END = /[.!?…]["')\]]?$/, BREAK = /[,;:—–]["')\]]?$/;
 
-export const captionChunks = (words: Timeline["words"], maxWords = 3, maxChars = 18, gap = 0.35): Cap[] => {
+// maxChars 16 (2026-11-29 spec v2 V03): at the Shorts size (0.068 x width) a 16-character chunk fits one line inside the
+// 9 % / 13 % side margins
+export const captionChunks = (words: Timeline["words"], maxWords = 3, maxChars = 16, gap = 0.35): Cap[] => {
   const out: Cap[] = [];
   let cur: (Cap & { n: number }) | null = null;
   for (const w of words) {

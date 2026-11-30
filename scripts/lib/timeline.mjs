@@ -1,7 +1,7 @@
 // One canonical timeline.json per episode format, built from the transcript (real word timings) + the storyboard.
 // Picture, captions, sound (Python reads this file) and QA all use it; nothing else declares times by hand.
 // Conventions: frame = round(sec * fps), integers; intervals are half-open [a, b) in frames; seconds are absolute.
-import { ConfigError, sha } from "./config.mjs";
+import { ConfigError, sha, SETTLE_FRAMES, HOLD_MIN_FRAMES } from "./config.mjs";
 
 export const toFrame = (sec, fps) => Math.round(sec * fps);
 export const norm = (w) => w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9']+/g, "");
@@ -35,6 +35,9 @@ const resolveAt = (at, tr, what) => {
 };
 
 /** Build the timeline. `ep` = loadEpisode() result, `tr` = transcript ({words, segments, audio, timing}). */
+/** the optional low-pass of an SFX (mix.py T06): copied only when set, so timelines without it keep their fingerprint */
+const lowpass = (x) => (x.lowpassHz ? { lowpassHz: x.lowpassHz, lowpassAtSec: x.lowpassAtSec ?? 0 } : {});
+
 export const buildTimeline = (ep, tr, missingAssets = []) => {
   const { render, config, script, storyboard, sources } = ep, fps = render.fps;
   const have = new Set(tr.segments.map((s) => s.id));
@@ -51,14 +54,31 @@ export const buildTimeline = (ep, tr, missingAssets = []) => {
     const a = starts[i], b = i + 1 < starts.length ? starts[i + 1] : totalFrames;
     if (b - a < Math.round(0.3 * fps)) throw new ConfigError(`shot ${sh.id}: chỉ dài ${b - a} frame (${((b - a) / fps).toFixed(2)} giây). Gộp shot hoặc dời mốc.`);
     const seg = sh.from ?? sh.at.segment;
+    // contact_frame: one absolute frame inside the shot; the Blender set animates the reaction from it and the contact
+    // sounds start on it (mix.py places a sound at frame / fps, so picture and sound are 0 frames apart)
+    let contact = null;
+    if (sh.contact) {
+      const f = sh.contact.at ? toFrame(resolveAt(sh.contact.at, tr, `điểm chạm (shot ${sh.id})`), fps) : a + toFrame(sh.contact.afterSec, fps);
+      if (f < a || f >= b) throw new ConfigError(`shot ${sh.id}: điểm chạm ở frame ${f} (${(f / fps).toFixed(2)}s) nằm ngoài shot [${a}, ${b}) (${(a / fps).toFixed(2)}–${(b / fps).toFixed(2)}s). Dời mốc chạm hoặc mốc shot.`);
+      contact = { frame: f, sec: +(f / fps).toFixed(3), local: f - a, reaction: sh.contact.reaction, sfx: sh.contact.sfx.map((x) => x.sound) };
+    }
+    const hold = sh.cameraBehavior === "hold" ? { settleFrames: sh.settleFrames ?? SETTLE_FRAMES, holdFrames: sh.holdFrames ?? Math.max(HOLD_MIN_FRAMES, fps) } : null;
     return { id: sh.id, scene: sh.scene, a, b, startSec: +(a / fps).toFixed(3), chapter: script.segments.find((s) => s.id === seg).chapter, camera: sh.camera, params: sh.params,
-      light: sh.light ?? null, legend: sh.legend, static: sh.static, transition: sh.transition, claims: sh.claims, assets: sh.assets, label: sh.label ?? null, pace: sh.pace ?? null, note: sh.note ?? null, ai: sh.ai ?? null, seed: parseInt(sha(sh.id).slice(0, 6), 16) };
+      light: sh.light ?? null, legend: sh.legend, static: sh.static, transition: sh.transition, claims: sh.claims, assets: sh.assets, label: sh.label ?? null, pace: sh.pace ?? null, note: sh.note ?? null, ai: sh.ai ?? null, seed: parseInt(sha(sh.id).slice(0, 6), 16),
+      focus: sh.focus ?? null, cameraBehavior: sh.cameraBehavior, hold, orbit: sh.cameraBehavior === "orbit" ? { deg: sh.orbitDeg ?? 20 } : null, contact,
+      // spec v2 V04 / v2.1: the glide into this shot, a macro never dollied back, the orbit path (blender/shot.py)
+      glideSec: sh.transition === "glide" ? (sh.glideSec ?? 0.45) : null, noFit: !!sh.noFit, orbitPath: sh.orbit ?? null };
   });
   const events = [];
   for (const sh of storyboard.shots) for (const ev of sh.events) {
     const sec = resolveAt(ev.at, tr, `sự kiện ${ev.name} (shot ${sh.id})`);
     if (sec < 0 || sec > durationSec) throw new ConfigError(`sự kiện ${ev.name} (shot ${sh.id}) rơi ngoài video: ${sec.toFixed(2)} giây`);
-    events.push({ type: ev.type, name: ev.name, shot: sh.id, sec: +sec.toFixed(3), frame: toFrame(sec, fps), gainDb: ev.gainDb ?? 0, durSec: ev.durSec ?? null });
+    events.push({ type: ev.type, name: ev.name, shot: sh.id, sec: +sec.toFixed(3), frame: toFrame(sec, fps), gainDb: ev.gainDb ?? 0, durSec: ev.durSec ?? null, trigger: "word", file: ev.file ?? null, ...lowpass(ev) });
+  }
+  // sfx_events of a contact: trigger_frame = contact_frame, no offset
+  for (const [i, sh] of storyboard.shots.entries()) for (const x of sh.contact?.sfx ?? []) {
+    const c = shots[i].contact;
+    events.push({ type: "sfx", name: x.sound, shot: sh.id, sec: c.sec, frame: c.frame, gainDb: x.gainDb ?? 0, durSec: x.durSec ?? null, trigger: "contact", file: x.file ?? null, ...lowpass(x) });
   }
   events.sort((x, y) => x.frame - y.frame);
 
@@ -106,6 +126,24 @@ export const checkPace = (tl) => {
     else if (d > max + tol) warnings.push(`shot ${s.id} (${s.pace}) dài ${d.toFixed(2)}s, quá ${max}s: tách theo ý mới, hành động hoặc phản ứng`);
   }
   return { warnings, untyped };
+};
+
+/** Staging rules of the 2.5D food plan (2026-11-28, huong-dan 03 mục 8): opening action, held close-ups, contact
+ *  frames with a sound. Returns warnings (never errors: the user decides). */
+export const checkStaging = (tl) => {
+  const w = [], f2 = (n) => `${(n / tl.fps).toFixed(2)}s`;
+  const first = tl.shots[0];
+  if (first && !first.contact && !tl.events.some((e) => e.shot === first.id && e.type === "action" && e.frame < 2 * tl.fps))
+    w.push(`shot ${first.id}: 2 giây đầu chưa có hành động vật lý (contact hoặc sự kiện action) với món hay dụng cụ`);
+  for (const s of tl.shots) {
+    if (s.hold) {
+      const still = s.b - s.a - s.hold.settleFrames;
+      if (still < s.hold.holdFrames) w.push(`shot ${s.id}: máy "hold" chỉ đứng yên ${f2(Math.max(0, still))}, cần ${f2(s.hold.holdFrames)} (kéo dài shot hoặc giảm holdFrames)`);
+      if (s.contact && s.contact.local < s.hold.settleFrames) w.push(`shot ${s.id}: điểm chạm ở ${f2(s.contact.local)} sau đầu shot, máy còn đang đẩy vào (${f2(s.hold.settleFrames)}): dời mốc chạm hoặc giảm settleFrames`);
+    }
+    if (s.contact && !s.contact.sfx.length) w.push(`shot ${s.id}: điểm chạm chưa có tiếng (contact.sfx)`);
+  }
+  return w;
 };
 
 /** sanity checks on a built timeline (used by `validate`, the tests and QA) */

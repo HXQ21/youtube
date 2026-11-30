@@ -1,0 +1,27 @@
+{
+ "locale": "en-US",
+ "title": "Bánh xèo golden scene (9 s)",
+ "segments": [
+  {
+   "id": "t01",
+   "chapter": "gold",
+   "text": "This pancake is named after one sound..."
+  },
+  {
+   "id": "t02",
+   "chapter": "gold",
+   "text": "Sizzle. In Vietnamese, that's 'xèo'—",
+   "tts": "Sizzle. In Vietnamese, that's say-oh."
+  },
+  {
+   "id": "t03",
+   "chapter": "gold",
+   "text": "so thin the edges turn to crispy lace in seconds."
+  },
+  {
+   "id": "t04",
+   "chapter": "gold",
+   "text": "And wait until you hear why it isn't actually a pancake."
+  }
+ ]
+}
