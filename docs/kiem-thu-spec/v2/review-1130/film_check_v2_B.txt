@@ -6,7 +6,7 @@ s01: đo yêu cầu trên out/banhxeo-gold/short/guide/s01
   D3   ĐẠT        shot q02: món đổi ngay sau chạm (batter hits the black pan: oil spits, a …)  70.8 sau chạm / 0.0 trước  (ngưỡng >= 6.0 và >= 2.0x trước)
   D3   ĐẠT        shot q03: món đổi ngay sau chạm (three red shrimp drop into the soft batt…)  11.3 sau chạm / 4.4 trước  (ngưỡng >= 6.0 và >= 2.0x trước)
   D3   CHƯA ĐO    shot q04: món đổi ngay sau chạm                                              không có khung hoặc tiêu điểm  (ngưỡng >= 6.0)
-  D5   ĐẠT        shot q02: món sáng hơn trung bình khung (frame 132)                          0.653 / khung 0.389  (ngưỡng món >= khung)
+  D5   ĐẠT        shot q02: món sáng hơn trung bình khung (frame 132)                          0.653 / khung 0.380  (ngưỡng món >= khung)
   D5   ĐẠT        shot q02: món có điểm bóng (specular)                                        3.96 % diện tích món  (ngưỡng 0.2–30 %)
   D5   ĐẠT        shot q02: điểm bóng còn thấy ở 50 % độ sáng màn hình                         chênh 0.102  (ngưỡng >= 0.06)
   C5   ĐẠT        shot q02: bóng đổ tiếp xúc quanh pan-wall (gần đúng)                         tối nhất 0.86  (ngưỡng <= 0.92)

@@ -267,7 +267,11 @@ def sun_shaft(col, d, wy, wz, length=2.6):
     nt.links.new(em.outputs[0], mix.inputs[2])
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     nt.links.new(mix.outputs[0], out.inputs["Surface"])
-    m.surface_render_method = "BLENDED"
+    # DITHERED, not BLENDED (2026-11-30 review: the background flickered): a blended closed box is sorted against the
+    # other blended surfaces (steam) by distance, and as the camera moved that order flipped from frame to frame, so
+    # the whole wedge of light jumped between two levels; dithered transparency needs no sorting and settles over the
+    # render samples
+    m.surface_render_method = "DITHERED"
     m.use_backface_culling = False
     me.materials.append(m)
     ob = bpy.data.objects.new(me.name, me)

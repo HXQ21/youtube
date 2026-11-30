@@ -134,3 +134,35 @@ Người dùng duyệt video bản B: mũ mới đẹp, cú lướt mượt, m�
 - **Khoảng trống trên mũ:** không đổi, chỉ khung 229–230 chạm mép.
 
 **Ảnh để duyệt:** `frame_0m00s.jpg`, `frame_0m08s.jpg`, `frame_0m05s_lace.jpg`.
+
+## Sửa nền bị chớp (sau vòng 3)
+
+Người dùng thấy nền phía sau chớp nháy nhiều.
+
+**Đo:** tôi đo sai phân bậc hai theo thời gian của độ sáng tường.
+- Ở q04, cả bức tường và kệ nhảy giữa hai mức sáng (khoảng 187 ↔ 188 trên thang 255) ở các khung rời rạc.
+- Hiệu ảnh giữa hai khung liền nhau cho thấy cả một vùng có mép chéo thẳng sáng lên cùng lúc. Đó là khối vệt nắng `haze-sunshaft`.
+
+**Đối chứng:** tắt xóa phông không hết chớp (chớp còn tăng từ 1,14 lên 2,96), nên không phải do xóa phông.
+
+**Nguyên nhân:** vệt nắng là một hộp kín vẽ ở chế độ BLENDED. Eevee sắp thứ tự nó theo khoảng cách so với các bề mặt trong suốt khác (hơi nước). Khi camera nhích, thứ tự này đảo qua lại giữa các khung.
+
+**Sửa:** chuyển vật liệu vệt nắng sang DITHERED (không cần sắp thứ tự).
+
+**Kết quả** (`flicker_map_before.png` / `flicker_map_after.png`, sai phân bậc hai của dải tường trên cùng, trung bình / lớn nhất):
+
+| Shot | Trước | Sau |
+|---|---|---|
+| q01 | 0,12 / 1,21 | 0,10 / 0,23 |
+| q02 | 0,21 / 1,27 | 0,22 / 1,34 |
+| q04 | 1,95 / 9,42 | 0,25 / 1,40 |
+
+- **q02:** nhịp còn lại có chu kỳ khoảng 6 khung, biên độ khoảng 0,3 %. Đó là ánh lửa bếp nhấp nháy theo chủ ý.
+- **q03:** số đo cao vì là cú quét máy, không phải chớp.
+- **Còn lại:** một lớp hạt nhiễu mịn khác nhau giữa các khung, do 32 mẫu render final. Tăng lên 64 mẫu sẽ mịn hơn nhưng thời gian render gấp đôi.
+
+**Cổng đo của bản B:**
+- `qa` ĐẠT.
+- `pace` exit 0: chuyển động 24,5.
+- `film.mjs check`: 19 đạt, 0 không đạt.
+- `guide_check`: 0,469.
