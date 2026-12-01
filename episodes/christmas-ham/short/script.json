@@ -1,0 +1,111 @@
+{
+ "locale": "en-US",
+ "title": "Christmas Ham Isn't Viking",
+ "segments": [
+  {
+   "id": "t01",
+   "chapter": "hook",
+   "text": "Christmas ham isn't an ancient Viking tradition. In America, it only became Christmas food last century.",
+   "claims": ["us-ham-after-1900", "not-viking"],
+   "note": "1 Mở: phá niềm tin 'món cổ của người Viking', nói rõ mốc 'thế kỷ trước'. Người xem chờ: vậy từ đâu ra?"
+  },
+  {
+   "id": "t02",
+   "chapter": "hook",
+   "text": "So how did ham become a Christmas star?",
+   "claims": [],
+   "note": "2 Câu hỏi trung tâm."
+  },
+  {
+   "id": "t03",
+   "chapter": "hook",
+   "text": "The answer hides in that sugary glaze, and in some clever ads.",
+   "claims": ["industry-origin"],
+   "note": "2 Manh mối: báo trước hai mắt xích sẽ giải (lớp đường, quảng cáo). Người xem chờ: hai thứ đó liên quan gì?"
+  },
+  {
+   "id": "t04",
+   "chapter": "legend",
+   "text": "You may have heard it began with a sacred boar the Vikings sacrificed at Yule.",
+   "claims": ["boar-theory"],
+   "note": "3 Truyền thuyết (sepia, legend: true): chuyện người xem hay nghe, rào 'you may have heard'."
+  },
+  {
+   "id": "t05",
+   "chapter": "legend",
+   "text": "Old Norse sagas really do mention a Yule boar, with vows sworn on its bristles.",
+   "claims": ["saga-boar-vows"],
+   "note": "3 Truyền thuyết: phần có thật. Người xem chờ: vậy nó có dẫn tới ham không?"
+  },
+  {
+   "id": "t06",
+   "chapter": "legend",
+   "text": "But a food historian found no path from that boar to America's Christmas table.",
+   "claims": ["not-viking"],
+   "note": "3 Kiểm truyền thuyết: nói thẳng là không có đường nối, đóng nghi vấn Viking."
+  },
+  {
+   "id": "t07",
+   "chapter": "past",
+   "text": "Old American Christmas magazines put turkey in the center. Ham barely appears.",
+   "claims": ["turkey-standard"],
+   "note": "4 Kéo lại: bằng chứng ham chưa phải món Giáng sinh. Người xem chờ: vì sao ham lúc ấy chưa hợp?"
+  },
+  {
+   "id": "t08",
+   "chapter": "past",
+   "text": "Back then, ham was cured for months and so salty it needed hours of boiling.",
+   "claims": ["old-cure"],
+   "note": "5 Hành trình: lý do ham xưa không phải món tiệc: mặn, phải luộc lâu."
+  },
+  {
+   "id": "t09",
+   "chapter": "past",
+   "text": "Then meatpackers found a fast cure. Their ham came out milder and easier to cook.",
+   "claims": ["fast-cure"],
+   "note": "5 Hành trình: vấn đề được giải: ham nhạt, dễ nấu."
+  },
+  {
+   "id": "t10",
+   "chapter": "past",
+   "text": "And one of them began advertising this new ham as holiday ham for Yuletide.",
+   "claims": ["armour-holiday-ham"],
+   "note": "6 Cú xoay: quảng cáo (mắt xích thứ hai của manh mối t03). Nhãn 1916 trên hình."
+  },
+  {
+   "id": "t11",
+   "chapter": "glaze",
+   "text": "By then, cooks had already swapped the old meat-broth glaze for sugar.",
+   "claims": ["stock-to-sugar"],
+   "note": "7 Cảm giác: mắt xích thứ nhất của manh mối t03: lớp đường."
+  },
+  {
+   "id": "t12",
+   "chapter": "glaze",
+   "text": "One cookbook piled on half an inch of sugar, then added more.",
+   "claims": ["half-inch-sugar"],
+   "note": "7 Cảm giác: chi tiết hài, tay đổ đường thành núi."
+  },
+  {
+   "id": "t13",
+   "chapter": "glaze",
+   "text": "A meatpacker's recipe pamphlet showed the look we know: scored diamonds, cloves, glossy glaze.",
+   "claims": ["armour-pamphlet"],
+   "note": "7 Cảm giác: hình món hôm nay ra đời trên giấy quảng cáo."
+  },
+  {
+   "id": "t14",
+   "chapter": "glaze",
+   "text": "Milder factory ham, a sugar glaze, and holiday ads turned ham into Christmas dinner.",
+   "claims": ["industry-origin"],
+   "note": "7→8: gom ba mắt xích thành câu trả lời (kết luận của nhà sử học)."
+  },
+  {
+   "id": "t15",
+   "chapter": "end",
+   "text": "So that old-fashioned ham isn't Viking at all. It's a sweet twentieth-century invention.",
+   "claims": ["us-ham-after-1900", "not-viking"],
+   "note": "8 Kết: nhắc câu mở, dừng ngay."
+  }
+ ]
+}

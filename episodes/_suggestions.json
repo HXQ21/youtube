@@ -1,0 +1,6 @@
+[
+  { "n": 1, "dish": "Gingerbread", "slug": "gingerbread", "question": "Why is a cookie called 'bread'?", "axis": "name mystery", "hook": "Gingerbread was never bread. It started as a jar of sticky candied ginger." },
+  { "n": 2, "dish": "Candy cane", "slug": "candy-cane", "question": "Why is a candy cane bent like a J and striped red?", "axis": "shape mystery / people solving a problem", "hook": "Candy canes started out perfectly straight, and completely white." },
+  { "n": 3, "dish": "Eggnog", "slug": "eggnog", "question": "How did a medieval sick-bed drink become a Christmas cup, and start a riot at West Point?", "axis": "journey of change", "hook": "Eggnog began as a medieval sick-bed drink." },
+  { "n": 4, "dish": "Christstollen", "slug": "stollen", "question": "Why did German bakers need the Pope's permission to use butter?", "axis": "people solving a problem", "hook": "For forty years, bakers weren't allowed to put butter in this Christmas cake." }
+]

@@ -1,0 +1,314 @@
+{
+ "sources": [
+  {
+   "id": "macrakis-2021",
+   "title": "How Old is American Christmas Ham?",
+   "author": "Stavros Macrakis",
+   "org": "Repast (Culinary Historians of Ann Arbor), vol. 37 no. 1, pp. 6-10",
+   "url": "https://aadl.org/files/cooks/repast/repast_2021_winter.pdf",
+   "published": "2021-01",
+   "accessed": "2026-12-01",
+   "lang": "en",
+   "kind": "food-history journal article (Google nGrams, NYPL menus, newspapers, 1820-1938 cookbooks)",
+   "read": "read",
+   "note": "Main source. Text pulled from the PDF (pages 6-10) and read in full."
+  },
+  {
+   "id": "wiki-christmas-ham",
+   "title": "Christmas ham",
+   "author": null,
+   "org": "Wikipedia",
+   "url": "https://en.wikipedia.org/wiki/Christmas_ham",
+   "published": null,
+   "accessed": "2026-12-01",
+   "lang": "en",
+   "kind": "encyclopedia (secondary)",
+   "read": "read",
+   "note": "Its 'American traditions' paragraph cites Macrakis 2021; the pagan-origin sentence cites Simek 1998."
+  },
+  {
+   "id": "wiki-sonargoltr",
+   "title": "Sonargöltr",
+   "author": null,
+   "org": "Wikipedia",
+   "url": "https://en.wikipedia.org/wiki/Sonarg%C3%B6ltr",
+   "published": null,
+   "accessed": "2026-12-01",
+   "lang": "en",
+   "kind": "encyclopedia (secondary), quotes the saga text",
+   "read": "read"
+  },
+  {
+   "id": "hervarar-saga",
+   "title": "Saga Heiðreks konungs ins vitra (Hervarar saga ok Heiðreks), H-text ch. 10",
+   "author": null,
+   "org": "heimskringla.no / sacred-texts.com",
+   "url": "http://www.heimskringla.no/wiki/Saga_Hei%C3%B0reks_konungs_ins_vitra",
+   "published": null,
+   "accessed": "2026-12-01",
+   "lang": "non",
+   "kind": "primary text (Old Norse saga)",
+   "read": "unreachable",
+   "note": "HTTP 403 on heimskringla.no and sacred-texts.com; the passage is known only through the Wikipedia quotation."
+  },
+  {
+   "id": "mentalfloss-2024",
+   "title": "The Pagan Origins of Christmas Ham",
+   "author": "Michele Debczak",
+   "org": "Mental Floss",
+   "url": "https://www.mentalfloss.com/holidays/christmas/christmas-ham-history",
+   "published": "2024-12-06",
+   "accessed": "2026-12-01",
+   "lang": "en",
+   "kind": "popular article",
+   "read": "read",
+   "note": "Repeats the Freyr story as fact, citing a local news site; used only to show what the popular story says."
+  }
+ ],
+ "claims": [
+  {
+   "id": "us-ham-after-1900",
+   "claim": "In American books, 'Christmas ham' only really emerged after 1900 and accelerated after 1960; newspaper mentions grow from the 1880s.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021",
+    "wiki-christmas-ham"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "Christmas ham only really emerged after 1900",
+     "location": "p. 6, 'Christmas Turkey was Far More Popular than Ham'"
+    },
+    {
+     "source_id": "macrakis-2021",
+     "quote": "Christmas ham took off after 1900, and accelerated after 1960",
+     "location": "p. 6"
+    },
+    {
+     "source_id": "wiki-christmas-ham",
+     "quote": "Ham began being mentioned as a Christmas dish in around 1900",
+     "location": "American traditions"
+    }
+   ],
+   "limits": "Based on word frequency in Google Books and newspapers; it measures mentions, not what every family ate."
+  },
+  {
+   "id": "not-viking",
+   "claim": "A food historian finds the 'neo-pagan story' that American Christmas ham continues Norse boar sacrifices easy to dismiss, given the dates.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "it is easy to dismiss the neo-pagan story that American Christmas ham is a continuation of pagan Scandinavian sacrifices of boars",
+     "location": "p. 6"
+    },
+    {
+     "source_id": "macrakis-2021",
+     "quote": "lie not in ancient Scandinavian traditions, or even in colonial cooking, but rather at the beginning of the 20th Century",
+     "location": "p. 9, conclusion"
+    }
+   ],
+   "limits": "One historian's argument about the American dish; Nordic Christmas ham is a separate question."
+  },
+  {
+   "id": "boar-theory",
+   "claim": "A popular story says Christmas ham descends from the Yule boar sacrificed to the Norse god Freyr.",
+   "status": "disputed",
+   "source_ids": [
+    "wiki-christmas-ham",
+    "mentalfloss-2024",
+    "macrakis-2021"
+   ],
+   "evidence": [
+    {
+     "source_id": "wiki-christmas-ham",
+     "quote": "is thought to have evolved from the Germanic pagan ritual of sacrificing a wild boar known as a sonargöltr",
+     "location": "lead"
+    },
+    {
+     "source_id": "mentalfloss-2024",
+     "quote": "the precursor to Christmas ham may have been wild boar",
+     "location": "body"
+    }
+   ],
+   "limits": "Hedged in the encyclopedia ('is thought to'); dismissed for the American dish by Macrakis 2021."
+  },
+  {
+   "id": "saga-boar-vows",
+   "claim": "An Old Norse saga describes a boar led in on Yule Eve; people laid their hands on its bristles and made vows.",
+   "status": "documented",
+   "source_ids": [
+    "wiki-sonargoltr",
+    "hervarar-saga"
+   ],
+   "evidence": [
+    {
+     "source_id": "wiki-sonargoltr",
+     "quote": "Jólaaptan skyldi leiða sónargöltinn í höll fyrir konúng; lögðu menn þá hendr yfir burst hans ok strengja heit.",
+     "translation": "On Yule Eve the sonargöltr was to be led into the hall before the king; then people laid their hands on its bristles and made vows.",
+     "location": "section 'Hervarar saga ok Heiðreks'"
+    },
+    {
+     "source_id": "wiki-sonargoltr",
+     "quote": "we have only these two saga mentions attesting to the custom",
+     "location": "Scholarly reception"
+    }
+   ],
+   "limits": "Two saga mentions only; the original text could not be opened (403), quoted through Wikipedia."
+  },
+  {
+   "id": "turkey-standard",
+   "claim": "Turkey was the standard American Christmas dish from the mid-19th century; Christmas magazine articles around 1900 rarely mention ham.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "turkey was the standard Christmas holiday dish in America starting in the mid-19th Century",
+     "location": "p. 6, citing Smith 2007 (Oxford Companion to American Food and Drink)"
+    },
+    {
+     "source_id": "macrakis-2021",
+     "quote": "Magazine articles about Christmas fare in the U.S. ... rarely mention ham: it is turkey that is that standard centerpiece",
+     "location": "p. 8"
+    }
+   ]
+  },
+  {
+   "id": "old-cure",
+   "claim": "Hams used to take two to three months to cure, were salty enough to store for years, and 19th-century recipes poached them for many hours before baking.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "hams took two to three months to cure, and were so heavily salted and smoked that they could be stored for years",
+     "location": "p. 8, 'New Processing and Marketing for a Holiday Specialty'"
+    },
+    {
+     "source_id": "macrakis-2021",
+     "quote": "the ham is poached for many hours, often wrapped in cloth, before being baked",
+     "location": "p. 8"
+    }
+   ]
+  },
+  {
+   "id": "fast-cure",
+   "claim": "In the first decades of the 1900s, industrial meat packers created fast-curing techniques; the new mild hams needed less boiling to remove salt.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "industrial meat packers created new, fast-curing techniques that increased production and lowered costs",
+     "location": "p. 8, citing Horowitz 2006"
+    },
+    {
+     "source_id": "macrakis-2021",
+     "quote": "These new mild cure hams needed less boiling to extract the salt",
+     "location": "p. 9"
+    }
+   ]
+  },
+  {
+   "id": "armour-holiday-ham",
+   "claim": "Armour began advertising its new mild hams as 'holiday ham' for the Yuletide season in 1916.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021",
+    "wiki-christmas-ham"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "Armour started promoting these new mild hams as holiday ham for the Yule-tide season in advertising in 1916",
+     "location": "p. 9 (ad: Puck, Dec. 2, 1916)"
+    }
+   ]
+  },
+  {
+   "id": "stock-to-sugar",
+   "claim": "Until the late 19th century glazed ham was mostly glazed with concentrated meat stock, not sugar; heavily sweetened glazed hams appear regularly from the 1880s.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021",
+    "wiki-christmas-ham"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "until the late-19th Century, it appears that glazed ham was mostly glazed (glacé) with concentrated stock ... and not with sugar",
+     "location": "p. 8, 'Glazes Turned Sweet in the 1890s'"
+    },
+    {
+     "source_id": "macrakis-2021",
+     "quote": "It is only during the 1880s that I begin to regularly find heavily sweetened glazed hams",
+     "location": "p. 8"
+    }
+   ]
+  },
+  {
+   "id": "half-inch-sugar",
+   "claim": "The Settlement Cook Book (1915) coated the ham with half an inch of sugar, then added more sugar.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "coated the ham with ½ inch (!) of sugar, then added more sugar (Kander 1915, p. 129)",
+     "location": "p. 8"
+    }
+   ]
+  },
+  {
+   "id": "armour-pamphlet",
+   "claim": "Around 1930 an Armour pamphlet, '60 Ways to Serve Armour's Star Ham', showed a sugar-glazed, diamond-hatched baked ham studded with cloves.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021",
+    "wiki-christmas-ham"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "portrayed a sugar-glazed, diamond-hatched baked ham studded with cloves",
+     "location": "p. 8 (Armour ca. 1930, pp. 14-15)"
+    }
+   ],
+   "limits": "Sugar and cloves on ham are older (Fannie Farmer 1896); the pamphlet shows the look, it did not invent it."
+  },
+  {
+   "id": "industry-origin",
+   "claim": "According to a food historian, today's sweet-glazed Christmas ham comes from early-20th-century industrial ham production plus the ham industry's promotion of sugar-glazed ham for Christmas; the milder ham suited the sweet recipes.",
+   "status": "documented",
+   "source_ids": [
+    "macrakis-2021"
+   ],
+   "evidence": [
+    {
+     "source_id": "macrakis-2021",
+     "quote": "when industrial ham production was accompanied by systematic promotion of sugar-glazed ham for Christmas by the ham industry",
+     "location": "p. 9, conclusion"
+    },
+    {
+     "source_id": "macrakis-2021",
+     "quote": "the new milder-flavored, less-salty ham lent itself well to these recipes",
+     "location": "p. 9, conclusion"
+    }
+   ],
+   "limits": "The historian's conclusion from his evidence; canned ham (1950s) also helped."
+  }
+ ]
+}

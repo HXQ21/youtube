@@ -1,0 +1,31 @@
+{
+ "current": "christmas-ham",
+ "episodes": {
+  "christmas-ham": {
+   "dish": "Christmas Ham",
+   "formats": [
+    "short"
+   ],
+   "stage": "script",
+   "created": "2026-12-01T10:07:38.052Z",
+   "log": [
+    {
+     "at": "2026-12-01T10:07:38.052Z",
+     "stage": "research",
+     "note": "tạo tập mới"
+    },
+    {
+     "at": "2026-12-01T10:13:43.399Z",
+     "stage": "script",
+     "note": "kịch bản v1"
+    },
+    {
+     "at": "2026-12-01T15:58:43.552Z",
+     "stage": "script",
+     "note": "kịch bản v2: nối mạch nghĩa (FEEDBACK #49)"
+    }
+   ],
+   "updated": "2026-12-01T15:58:43.552Z"
+  }
+ }
+}
